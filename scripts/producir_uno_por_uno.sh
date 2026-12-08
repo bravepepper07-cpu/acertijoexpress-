@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Produce los guiones de content/inbox de uno en uno. Tras cada video: subir en privado,
+# abrir su Issue de revision, cifrar y hacer commit, para no perder nada si el trabajo se corta.
+set -uo pipefail
+git config user.name "ytf-bot"; git config user.email "ytf-bot@users.noreply.github.com"
+INICIO=$(date +%s); LIMITE=$((300*60))   # deja margen antes del tope de 6 h de GitHub
+
+guardar() {
+  mkdir -p review
+  for d in output/*/; do [ -d "$d" ] || continue; id=$(basename "$d"); mkdir -p review/$id
+    cp $d/*.jpg $d/*.json $d/*.srt review/$id/ 2>/dev/null || true; done
+  python -m ytf.vault lock
+  git add -A data content review
+  git commit -qm "Produccion automatica: $1" || echo "sin cambios"
+  git pull -q --rebase && git push -q || echo "no se pudo hacer push"
+  python -m ytf.vault unlock
+}
+
+subir() {
+  [ -f data/secrets/token.enc ] || return 0
+  python -m ytf.cli rebuild-missing
+  python -m ytf.cli upload-pending || echo "fallo la subida (se reintenta despues)"
+}
+
+subir; python scripts/review_issues.py; guardar "pendientes"
+while ls content/inbox/*.json >/dev/null 2>&1; do
+  if [ $(( $(date +%s) - INICIO )) -gt $LIMITE ]; then echo "tiempo agotado; sigue en la proxima ejecucion"; break; fi
+  python -m ytf.cli produce-inbox --limit 1
+  subir
+  python scripts/review_issues.py
+  guardar "un video"
+  rm -f output/*/*.mp4.part 2>/dev/null; true
+done

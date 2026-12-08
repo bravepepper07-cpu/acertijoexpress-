@@ -1,0 +1,37 @@
+# Una sola vez: crea las llaves de contenido, pasa el token de YouTube a la llave maestra
+# y cifra guiones, base de datos y revisiones para que el repositorio pueda ser publico.
+name: Preparar repositorio publico
+on: workflow_dispatch
+permissions: { contents: write }
+jobs:
+  cifrar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -q -r requirements.txt
+      - env:
+          YTF_MASTER_KEY: "${{ secrets.YTF_MASTER_KEY }}"
+          YTF_VAULT_KEY: "${{ secrets.YTF_VAULT_KEY }}"
+        run: |
+          python -m ytf.vault init
+          python - <<'PY'
+          import os
+          from ytf import publish
+          p = "data/secrets/token.enc"
+          if os.path.exists(p):
+              try:
+                  publish.load_token(p)          # ya esta con la llave maestra
+                  print("token ya migrado")
+              except Exception:
+                  tok = publish.load_token(p, os.environ["YTF_VAULT_KEY"])
+                  publish.save_token(p, tok)
+                  publish.load_token(p)
+                  print("token migrado a la llave maestra")
+          PY
+          python -m ytf.vault lock
+          python -m ytf.vault unlock && python -m ytf.vault lock   # comprobacion de ida y vuelta
+          git config user.name "ytf-bot"; git config user.email "ytf-bot@users.noreply.github.com"
+          git add -A keys data content review
+          git commit -m "Contenido cifrado para repositorio publico" && git push

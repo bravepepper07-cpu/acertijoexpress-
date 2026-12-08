@@ -1,0 +1,16 @@
+# Boton de emergencia: detiene (o reanuda) TODAS las publicaciones.
+name: Boton de emergencia
+on:
+  workflow_dispatch:
+    inputs:
+      estado: { description: "on = detener todo, off = reanudar", required: true, type: choice, options: ["on", "off"] }
+permissions: { contents: write }
+jobs:
+  kill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if [ "${{ inputs.estado }}" = "on" ]; then echo "publicacion detenida $(date -u)" > KILL_SWITCH; else rm -f KILL_SWITCH; fi
+          git config user.name "ytf-bot"; git config user.email "ytf-bot@users.noreply.github.com"
+          git add -A KILL_SWITCH; git commit -m "Emergencia: ${{ inputs.estado }}" || true; git push

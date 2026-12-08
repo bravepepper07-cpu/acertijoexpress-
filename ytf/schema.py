@@ -1,0 +1,127 @@
+"""Esquema JSON de guiones. Todo guion (escrito por Claude, por un LLM o a mano)
+debe validar contra este esquema antes de producir un video."""
+from __future__ import annotations
+from typing import Literal, Optional
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+Role = Literal["hook", "intro", "instructions", "story", "clue", "challenge", "countdown",
+               "reveal", "explanation", "score", "transition", "outro"]
+Layout = Literal["title", "statement", "evidence", "table", "countdown", "reveal",
+                 "code", "suspects", "outro", "media_reveal"]
+Sfx = Literal["whoosh", "pop", "tick", "ding", "sting", "type"]
+Music = Literal["tension", "light", "none", "keep"]
+
+
+class Suspect(BaseModel):
+    name: str
+    color: Optional[str] = None
+    note: Optional[str] = None
+
+
+class Scene(BaseModel):
+    id: str
+    role: Role
+    layout: Layout
+    purpose: str = Field(..., description="Funcion narrativa de la escena")
+    narration: str = ""
+    heading: Optional[str] = None
+    body: Optional[str] = None
+    items: list[str] = []
+    table: list[list[str]] = []
+    suspects: list[Suspect] = []
+    highlight: Optional[int] = None          # indice de item/sospechoso a resaltar
+    prop: Optional[str] = None               # icono programatico: jar, window, safe, calendar, bench, note, flag, magnifier, trophy
+    countdown: int = 0                       # segundos de cuenta regresiva tras la narracion
+    min_duration: float = 0.0
+    pause_after: float = 0.5
+    sfx: list[Sfx] = []
+    music: Music = "keep"
+    transition: Literal["fade", "slide", "zoom", "cut"] = "fade"
+    animation: Literal["slide_up", "pop", "typewriter", "stagger"] = "slide_up"
+    chapter: Optional[str] = None            # crea un capitulo de YouTube en esta escena
+    score_chip: Optional[str] = None         # p. ej. "Caso 2/5"
+    media: Optional[str] = None              # consulta (en ingles) de foto/clip real con licencia libre
+
+    @field_validator("countdown")
+    @classmethod
+    def _cd(cls, v):
+        if v < 0 or v > 30:
+            raise ValueError("countdown debe estar entre 0 y 30 s")
+        return v
+
+
+class Verification(BaseModel):
+    """Comprobacion automatica de una respuesta. kind determina el verificador."""
+    question: str
+    answer: str
+    kind: Literal["one_truth_logic", "ordering", "calendar_date", "alpha_cipher",
+                  "evidence_elimination", "arithmetic", "reverse_text", "shift_cipher",
+                  "digits_lock", "assignment", "manual"]
+    spec: dict = {}
+
+
+class SEO(BaseModel):
+    titles: list[str]
+    description: str
+    tags: list[str]
+    hashtags: list[str] = []
+    category_id: str = "24"   # 24 = Entertainment
+    default_language: str = "es-419"
+
+    @field_validator("titles")
+    @classmethod
+    def _five(cls, v):
+        if len(v) != 5:
+            raise ValueError("se requieren exactamente 5 propuestas de titulo")
+        return v
+
+
+class ThumbSpec(BaseModel):
+    headline: str              # 1-4 palabras
+    subline: Optional[str] = None
+    prop: Optional[str] = None
+    badge: Optional[str] = None
+
+
+class Concept(BaseModel):
+    summary: str
+    mechanics: list[str]
+    narrative_structure: str
+    characters: list[str] = []
+
+
+class VideoScript(BaseModel):
+    id: str
+    format: Literal["long", "short"]
+    family: Literal["expediente", "arcade", "pizarra", "fiesta"]
+    language: str = "es-MX"
+    voice: str = "chatterbox:es"
+    voice_speed: float = 1.0
+    concept: Concept
+    scenes: list[Scene]
+    verifications: list[Verification]
+    seo: SEO
+    thumbnail: Optional[ThumbSpec] = None
+    sources: list[str] = []
+    synthetic_realistic: bool = False   # True => divulgar contenido alterado/sintetico realista
+    authored_by: str = "unknown"
+    clock: bool = False                 # reloj de tiempo restante en la esquina
+
+    @model_validator(mode="after")
+    def _checks(self):
+        ids = [s.id for s in self.scenes]
+        if len(ids) != len(set(ids)):
+            raise ValueError("ids de escena duplicados")
+        if self.scenes[0].role != "hook":
+            raise ValueError("la primera escena debe ser el gancho (role=hook)")
+        if self.format == "long" and self.thumbnail is None:
+            raise ValueError("los videos largos requieren especificacion de miniatura")
+        if not self.verifications:
+            raise ValueError("todo guion necesita al menos una verificacion de respuesta")
+        return self
+
+    def full_text(self) -> str:
+        parts = [self.concept.summary]
+        for s in self.scenes:
+            parts += [s.narration, s.heading or "", s.body or "", " ".join(s.items)]
+        return " ".join(p for p in parts if p)

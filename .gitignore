@@ -1,0 +1,18 @@
+models/
+output/
+_tts_cache/
+__pycache__/
+*.pyc
+.env
+data/secrets/*.json
+KILL_SWITCH.local
+
+# Repositorio publico: el contenido solo se guarda cifrado (*.enc). Ver ytf/vault.py
+content/**/*.json
+data/ytf.sqlite
+review/**
+!review/**/
+!review/**/*.enc
+
+# Generadores de guiones: contienen los textos, viven fuera del repositorio publico
+scripts/gen_*.py

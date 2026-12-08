@@ -1,0 +1,112 @@
+"""Linea de comandos. Ejemplos:
+  python -m ytf.cli produce content/inbox/short_carrera_001.json
+  python -m ytf.cli produce-inbox
+  python -m ytf.cli connect-youtube          (flujo de dispositivo, desde el celular)
+  python -m ytf.cli upload-pending           (sube como privado para revision)
+  python -m ytf.cli approve <id> [--thumb B_sospechosos]  (programa la publicacion)
+  python -m ytf.cli kill on|off
+  python -m ytf.cli status
+"""
+from __future__ import annotations
+import argparse
+import glob
+import json
+import os
+import shutil
+import sys
+
+from .db import DB
+from .pipeline import ROOT, produce, load_settings
+
+DB_PATH = os.environ.get("YTF_DB", os.path.join(ROOT, "data", "ytf.sqlite"))
+OUT = os.environ.get("YTF_OUT", os.path.join(ROOT, "output"))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser("ytf")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("produce"); p.add_argument("script"); p.add_argument("--workers", type=int, default=os.cpu_count())
+    p = sub.add_parser("produce-inbox"); p.add_argument("--limit", type=int, default=0)
+    sub.add_parser("rebuild-missing")
+    sub.add_parser("connect-youtube")
+    sub.add_parser("upload-pending")
+    p = sub.add_parser("approve"); p.add_argument("video_id"); p.add_argument("--thumb", default=None)
+    p = sub.add_parser("reject"); p.add_argument("video_id"); p.add_argument("--reason", default="")
+    p = sub.add_parser("kill"); p.add_argument("state", choices=["on", "off"])
+    sub.add_parser("status")
+    a = ap.parse_args(argv)
+    db = DB(DB_PATH)
+    if a.cmd == "produce":
+        print(json.dumps(produce(a.script, OUT, db, workers=a.workers), ensure_ascii=False, indent=2)[:4000])
+    elif a.cmd == "produce-inbox":
+        files = sorted(glob.glob(os.path.join(ROOT, "content", "inbox", "*.json")))
+        for f in files[:a.limit] if a.limit else files:
+            try:
+                rep = produce(f, OUT, db)
+            except Exception as e:   # un guion roto no detiene a los demas ni se reintenta cada noche
+                import traceback; traceback.print_exc()
+                db.log("produce", f"{os.path.basename(f)} fallo: {e}", "error")
+                rep = {"estado": "rechazado"}
+            dest = "approved" if rep["estado"] != "rechazado" else "rejected"
+            os.makedirs(os.path.join(ROOT, "content", dest), exist_ok=True)
+            shutil.move(f, os.path.join(ROOT, "content", dest, os.path.basename(f)))
+            print(os.path.basename(f), "->", rep["estado"])
+    elif a.cmd == "rebuild-missing":
+        # Los videos no se guardan en el repositorio: si uno aun no se subio y su archivo ya no existe
+        # (otra ejecucion de GitHub Actions), se vuelve a renderizar desde su guion guardado.
+        import tempfile
+        with db.conn() as c:
+            rows = [dict(r) for r in c.execute(
+                "SELECT v.id, v.path, s.json FROM videos v LEFT JOIN publications p ON p.video_id=v.id "
+                "JOIN scripts s ON s.concept_id=v.id WHERE p.id IS NULL AND v.qc_status!='rechazado' AND v.review_status!='rechazado' "
+                "AND s.version=(SELECT MAX(version) FROM scripts WHERE concept_id=v.id)")]
+        for r in rows:
+            if r["path"] and os.path.exists(r["path"]):
+                continue
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+                f.write(r["json"])
+            rep = produce(f.name, OUT, db)
+            print(r["id"], "re-renderizado ->", rep["estado"])
+    elif a.cmd == "connect-youtube":
+        from .publish import device_flow, save_token
+        import subprocess
+
+        def announce(msg):
+            print(msg, flush=True)
+            # El registro en vivo no se ve bien en el celular: el codigo se publica como Issue.
+            subprocess.run(["gh", "issue", "create", "--title", "Codigo para conectar YouTube",
+                            "--body", msg + "\n\nEl codigo caduca en 30 minutos."], check=False)
+
+        tok = device_flow(os.environ["YT_CLIENT_ID"], os.environ["YT_CLIENT_SECRET"], announce=announce)
+        save_token(os.path.join(ROOT, "data", "secrets", "token.enc"), tok)
+        print("Canal conectado. Token guardado cifrado en data/secrets/token.enc")
+    elif a.cmd in ("upload-pending", "approve"):
+        from . import scheduler
+        from .publish import load_token, youtube_client
+        yt = youtube_client(load_token(os.path.join(ROOT, "data", "secrets", "token.enc")))
+        if a.cmd == "upload-pending":
+            r = scheduler.upload_pending(db, load_settings(), OUT, yt)
+        else:
+            r = scheduler.approve(db, load_settings(), a.video_id, yt, a.thumb, OUT)
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    elif a.cmd == "reject":
+        from . import scheduler
+        print(json.dumps(scheduler.reject(db, a.video_id, a.reason), ensure_ascii=False))
+    elif a.cmd == "kill":
+        db.set_setting("kill_switch", a.state == "on")
+        flag = os.path.join(ROOT, "KILL_SWITCH")
+        if a.state == "on":
+            open(flag, "w").write("publicacion detenida\n")
+        elif os.path.exists(flag):
+            os.remove(flag)
+        print("interruptor de emergencia:", a.state)
+    elif a.cmd == "status":
+        with db.conn() as c:
+            vids = [dict(r) for r in c.execute("SELECT id,format,qc_status,review_status,title FROM videos")]
+            pubs = [dict(r) for r in c.execute("SELECT video_id,youtube_id,status,publish_at FROM publications")]
+        print(json.dumps({"videos": vids, "publicaciones": pubs, "kill_switch": db.get_setting("kill_switch", False)},
+                         ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

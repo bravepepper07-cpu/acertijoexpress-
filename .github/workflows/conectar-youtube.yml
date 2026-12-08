@@ -1,0 +1,24 @@
+# Ejecutalo una sola vez desde la app de GitHub: Actions > Conectar YouTube > Run workflow.
+# El registro mostrara un codigo: abre google.com/device en tu celular y escribelo.
+name: Conectar YouTube
+on: workflow_dispatch
+permissions: { contents: write, issues: write }
+jobs:
+  conectar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt
+      - env:
+          YT_CLIENT_ID: "${{ secrets.YT_CLIENT_ID }}"
+          YT_CLIENT_SECRET: "${{ secrets.YT_CLIENT_SECRET }}"
+          YTF_MASTER_KEY: "${{ secrets.YTF_MASTER_KEY }}"
+          PYTHONUNBUFFERED: "1"
+          GH_TOKEN: "${{ github.token }}"
+        run: python -m ytf.cli connect-youtube
+      - run: |
+          git config user.name "ytf-bot"; git config user.email "ytf-bot@users.noreply.github.com"
+          git add -f data/secrets/token.enc && git commit -m "Canal conectado (token cifrado)" && git push

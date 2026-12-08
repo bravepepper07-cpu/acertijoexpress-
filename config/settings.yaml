@@ -1,0 +1,37 @@
+# Configuracion principal. Todo es editable desde el celular (GitHub app o navegador).
+channel:
+  name: "Acertijo Express"
+  language: "es-MX"
+  timezone: "America/Mexico_City"
+
+# Modo de funcionamiento:
+#   1 = solo generar (no publica)
+#   2 = generar y subir como PRIVADO para revision manual (recomendado al inicio)
+#   3 = publicacion automatica programada SOLO de formatos validados
+mode: 2
+validated_formats: []          # p. ej. ["short:ordering", "long:casos_detective"] tras validarlos
+
+schedule:                      # horario de Ciudad de Mexico
+  shorts_per_day: 2
+  shorts_times: ["13:00", "19:30"]
+  long_per_week: 7               # rampa inicial elegida por Diego: 1 largo + 2 Shorts al dia
+  long_days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+  long_time: "18:00"
+  reduce_if_low_quality: true  # si no hay suficientes guiones aprobados y originales, publica menos
+
+voices: ["chatterbox:es", "em_alex", "ef_dora", "em_santa"]
+force_voice: "chatterbox:es"   # Decision de Diego 2026-12-08: voz "A" (Chatterbox) en TODOS los videos
+force_voice_speed: 1.0
+
+budget:                        # USD. 0 = solo herramientas gratuitas.
+  daily_usd: 0
+  monthly_usd: 0
+
+youtube:
+  made_for_kids: true          # Decision de Diego 2026-12-08: todo el contenido es para ninos (sin comentarios)
+  default_privacy: "private"
+  playlist_long: null
+  playlist_shorts: null
+
+quality:
+  human_review_required: true
