@@ -51,6 +51,9 @@ def main(argv=None):
             os.makedirs(os.path.join(ROOT, "content", dest), exist_ok=True)
             shutil.move(f, os.path.join(ROOT, "content", dest, os.path.basename(f)))
             print(os.path.basename(f), "->", rep["estado"])
+            # el registro es publico: solo el tipo de bloqueo y la escena, nunca el texto del guion
+            for b in rep.get("bloqueos", []):
+                print("   bloqueo:", ":".join(b.split(":")[:2])[:60])
     elif a.cmd == "rebuild-missing":
         # Los videos no se guardan en el repositorio: si uno aun no se subio y su archivo ya no existe
         # (otra ejecucion de GitHub Actions), se vuelve a renderizar desde su guion guardado.

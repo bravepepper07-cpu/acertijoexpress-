@@ -251,7 +251,9 @@ def build(scene, ctx: Ctx) -> list[Layer]:
         if ctx.media:
             cr = f"{'Clip' if ctx.media.get('kind') == 'video' else 'Foto'}: {ctx.media['author'][:40]} · {ctx.media['license']}"
             ct = D.text_layer(cr, FONTS["semi"], int(SW * 0.6), 40, 22, 16, BRAND["white"], align="left", stroke=2)
-            L.append(Layer(ct, sx0, sy1 - 36 if not v else fr.H - 70, anim="none", name="credit", collide=False))
+            # en vertical la parte baja la tapa la interfaz de Shorts: el credito va sobre la etiqueta
+            cy_ = sy1 - 36 if not v else ay - c.height + 6 - ct.height - 14
+            L.append(Layer(ct, sx0, cy_, anim="none", name="credit", collide=False))
     return L
 
 
