@@ -3,7 +3,8 @@
 # abrir su Issue de revision, cifrar y hacer commit, para no perder nada si el trabajo se corta.
 set -uo pipefail
 git config user.name "ytf-bot"; git config user.email "ytf-bot@users.noreply.github.com"
-INICIO=$(date +%s); LIMITE=$((300*60))   # deja margen antes del tope de 6 h de GitHub
+INICIO=$(date +%s); LIMITE=$((300*60))   # deja margen antes del tope de la ejecucion
+mkdir -p tts_cache && find tts_cache -type f -mtime +3 -delete
 
 guardar() {
   mkdir -p review

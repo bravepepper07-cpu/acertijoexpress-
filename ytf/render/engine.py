@@ -79,7 +79,7 @@ def plan(script: VideoScript, workdir: str):
 def _tts_cached(text, voice, speed, workdir):
     import hashlib
     key = hashlib.sha1(f"{voice}|{speed}|{text}".encode()).hexdigest()[:16]
-    cache = os.path.join(os.environ.get("YTF_CACHE", os.path.join(workdir, "..", "..", "_tts_cache")))
+    cache = os.environ.get("YTF_TTS_CACHE") or os.environ.get("YTF_CACHE", os.path.join(workdir, "..", "..", "_tts_cache"))
     os.makedirs(cache, exist_ok=True)
     p = os.path.join(cache, key + ".npy")
     if os.path.exists(p):

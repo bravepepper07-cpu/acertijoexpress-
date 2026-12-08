@@ -5,7 +5,7 @@ on:
   push:
     paths: ["content/inbox/**"]
   schedule:
-    - cron: "0 9 * * *"      # 3:00 a. m. Ciudad de Mexico (revisa si hay guiones pendientes)
+    - cron: "0 3,9,15,21 * * *"   # cada 6 horas: sigue con los guiones pendientes
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,7 +14,7 @@ concurrency: { group: produccion, cancel-in-progress: false }
 jobs:
   producir:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - name: Interruptor de emergencia
@@ -37,6 +37,10 @@ jobs:
         env: { YTF_MASTER_KEY: "${{ secrets.YTF_MASTER_KEY }}" }
         run: python -m ytf.vault unlock
       - run: python -m pytest -q tests
+      # La voz ya generada se guarda entre ejecuciones: un video de 1-2 horas puede tardar mas de
+      # lo que dura una ejecucion de GitHub, y la siguiente sigue donde se quedo.
+      - uses: actions/cache/restore@v4
+        with: { path: tts_cache, key: "voz-${{ github.run_id }}", restore-keys: "voz-" }
       # Un video a la vez: se produce, se sube en privado, se abre su Issue y se guarda (cifrado).
       # Asi cada video llega al canal en cuanto esta listo, sin esperar al lote completo.
       - name: Producir y subir uno por uno
@@ -44,7 +48,12 @@ jobs:
           YTF_MASTER_KEY: "${{ secrets.YTF_MASTER_KEY }}"
           YTF_MODELS: models
           GH_TOKEN: "${{ github.token }}"
+          YTF_TTS_CACHE: tts_cache
         run: bash scripts/producir_uno_por_uno.sh
+      - name: Guardar la voz generada para la siguiente ejecucion
+        if: always()
+        uses: actions/cache/save@v4
+        with: { path: tts_cache, key: "voz-${{ github.run_id }}" }
       - name: Guardar videos 3 dias (por si la API aun no esta auditada)
         if: always()
         uses: actions/upload-artifact@v4
