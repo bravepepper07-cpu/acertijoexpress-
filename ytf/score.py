@@ -52,8 +52,9 @@ def evaluate(script: VideoScript, tech: dict, render_report: dict, facts: list, 
     n = 0
     n += 3 if roles and roles[0] == "hook" else 0
     n += 3 if roles and roles[-1] == "outro" else 0
-    reveals = [s for s in scenes if s.role in ("reveal", "explanation")]
-    explained = [s for s in reveals if len(s.narration.split()) >= 8]
+    reveals = [i for i, s in enumerate(scenes) if s.role == "reveal"]
+    explained = [i for i in reveals if len(scenes[i].narration.split()) >= 8
+                 or (i + 1 < len(scenes) and scenes[i + 1].role == "explanation")]
     n += 4 * (len(explained) / len(reveals)) if reveals else 2
     n += 3 if script.ficha and script.ficha.promise else 0
     outro_lines = (scenes[-1].narration or "").lower() if scenes else ""
