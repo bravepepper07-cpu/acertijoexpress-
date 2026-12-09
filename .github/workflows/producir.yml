@@ -55,6 +55,9 @@ jobs:
       - name: Descifrar guiones
         env: { YTF_MASTER_KEY: "${{ secrets.YTF_MASTER_KEY }}" }
         run: python -m ytf.vault unlock
+      # la voz ya generada en rondas anteriores no se vuelve a generar
+      - uses: actions/cache/restore@v4
+        with: { path: tts_cache, key: "voz-${{ github.run_id }}", restore-keys: "voz-" }
       - name: Generar y revisar la voz de esta parte
         env: { YTF_TTS_CACHE: tts_cache }
         run: python -m ytf.voz_paralela export-rehacer && python -m ytf.voz_paralela gen "${{ matrix.guion }}" ${{ matrix.parte }} ${{ matrix.de }}
