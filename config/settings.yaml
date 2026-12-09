@@ -22,7 +22,7 @@ schedule:                      # horario de Ciudad de Mexico
 
 voices: ["chatterbox:es", "em_alex", "ef_dora", "em_santa"]
 force_voice: "chatterbox:es"   # Decision de Diego 2026-12-08: voz "A" (Chatterbox) en TODOS los videos
-force_voice_speed: 1.0
+force_voice_speed: 0.92   # la voz A habla ~3.6 palabras/s; un poco mas pausada se entiende mejor
 
 budget:                        # USD. 0 = solo herramientas gratuitas.
   daily_usd: 0

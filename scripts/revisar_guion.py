@@ -11,7 +11,7 @@ for f in sys.argv[1:]:
     facts = factcheck.verify_all(s.verifications)
     t = 0.0; tim = []
     for sc in s.scenes:
-        nd = len(sc.narration.split()) / 2.7
+        nd = len(sc.narration.split()) / 3.3   # voz A medida: ~3.6 palabras/s, a velocidad 0.92
         d = max(sc.min_duration, 0.4 + nd + sc.countdown + sc.pause_after + 0.3)
         tim.append({"id": sc.id, "start": t, "dur": d, "narr_start": t + 0.4, "narr_dur": nd, "cd_start": 0}); t += d
     fr = frame_for(s.format); issues = []
