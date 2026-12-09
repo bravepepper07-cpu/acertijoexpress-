@@ -325,7 +325,9 @@ def render(script: VideoScript, outdir: str, workers: int = 4, media: dict | Non
             f.write(f"{k}\n{_ts(a)} --> {_ts(b)}\n{txt}\n\n")
     report = {"video": final, "srt": srt_path, "duration_planned": round(total, 3),
               "timings": [asdict(t) for t in timings],
-              "layout_issues": [i for r in results for i in r["issues"]]}
+              "layout_issues": [i for r in results for i in r["issues"]],
+              "voz": {"frases": tts.STATS["frases"], "reintentos": tts.STATS["reintentos"],
+                      "dudosas": list(tts.STATS["dudosas"])}}
     with open(os.path.join(outdir, "render_report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
     return report

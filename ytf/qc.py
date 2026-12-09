@@ -6,6 +6,7 @@ import re
 import subprocess
 
 from .schema import VideoScript
+from . import score as score_mod
 
 
 def probe(path):
@@ -41,12 +42,18 @@ def technical(path, fmt, expected_dur):
         issues.append("Short de mas de 3 minutos")
     # decodificacion completa + fotogramas negros + silencios + sonoridad
     r = subprocess.run(["ffmpeg", "-hide_banner", "-v", "info", "-i", path, "-vf", "blackdetect=d=0.4:pix_th=0.08",
-                        "-af", "silencedetect=n=-50dB:d=3,ebur128", "-f", "null", "-"], capture_output=True, text=True)
+                        "-af", "silencedetect=n=-50dB:d=3,ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True)
     err = r.stderr
     blacks = re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", err)
     if blacks:
         issues.append(f"fotogramas negros inesperados: {blacks[:3]}")
     sil = re.findall(r"silence_start: ([\d.]+)", err)
+    info["silencios"] = sil[:10]
+    tp = re.findall(r"Peak:\s+(-?[\d.]+) dBFS", err)
+    if tp:
+        info["pico_real_dbtp"] = float(tp[-1])
+        if float(tp[-1]) > -0.9:
+            issues.append(f"pico real {tp[-1]} dBTP por encima de -1")
     if sil:
         issues.append(f"silencios de mas de 3 s en: {sil[:3]}")
     m = re.findall(r"I:\s+(-?[\d.]+) LUFS", err)
@@ -92,6 +99,12 @@ def evaluate(script: VideoScript, video_path: str, render_report: dict, facts: l
         dur = info.get("duracion_s", 0)
         if dur < 240:
             warnings.append(f"video largo de {dur:.0f}s: mas corto que el objetivo; no se alarga artificialmente")
+    sc = score_mod.evaluate(script, info, render_report, facts, originality, seo, thumbs)
+    if not sc["aprueba"]:
+        blockers.append(f"puntuacion: {sc['total']}/100 (minimo {sc['minimo']})"
+                        + (f"; {sc['duracion_fuera']}" if sc["duracion_fuera"] else ""))
+    if sc["sin_ficha"]:
+        warnings.append("guion sin ficha editorial (gancho, promesa, fuentes)")
     if blockers:
         status = "rechazado"
     elif warnings or human_review_required:
@@ -99,7 +112,7 @@ def evaluate(script: VideoScript, video_path: str, render_report: dict, facts: l
     else:
         status = "aprobado_internamente"
     return {"video_id": script.id, "estado": status, "bloqueos": blockers, "advertencias": warnings,
-            "tecnico": info, "verificacion_respuestas": facts, "originalidad": originality,
+            "tecnico": info, "puntuacion": sc, "verificacion_respuestas": facts, "originalidad": originality,
             "politicas": [{"control": k, "nota": v} for k, v in POLICY_CHECKS],
             "miniaturas": thumbs, "revision_humana_obligatoria": human_review_required,
             "aviso": "Pasar este filtro interno no garantiza la monetizacion ni la aprobacion de YouTube."}

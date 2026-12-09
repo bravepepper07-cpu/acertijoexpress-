@@ -61,6 +61,7 @@ def produce(script_path: str, outroot: str, db: DB, workers=4, keep_work=False) 
         meta.setdefault("issues", []).append(f"sin foto/clip real para: {', '.join(missing)} (se uso fondo normal)")
     with open(os.path.join(out, "metadata.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
+    rr["media_ok"] = list(resolved)
     report = qc.evaluate(script, rr["video"], rr, facts, orig, meta, th,
                          human_review_required=settings["quality"]["human_review_required"])
     with open(os.path.join(out, "qc_report.json"), "w", encoding="utf-8") as f:
@@ -72,6 +73,14 @@ def produce(script_path: str, outroot: str, db: DB, workers=4, keep_work=False) 
                   (script.id, script.id, script.format, rr["video"], report["tecnico"].get("duracion_s"), report["estado"],
                    json.dumps(report, ensure_ascii=False), meta["title"],
                    next((v["path"] for v in (th or {}).get("variants", []) if v["variant"] == th.get("selected")), None), now()))
+        f_ = script.ficha
+        sc = report.get("puntuacion", {})
+        c.execute("INSERT OR REPLACE INTO fichas VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (script.id, f_.pillar if f_ else None, f_.format_name if f_ else None, f_.topic if f_ else None,
+                   f_.audience if f_ else None, f_.entertainment_goal if f_ else None, f_.hook if f_ else None,
+                   json.dumps(f_.hook_candidates if f_ else [], ensure_ascii=False), f_.promise if f_ else None,
+                   json.dumps(f_.sources if f_ else [], ensure_ascii=False), f_.estimated_cost_usd if f_ else 0.0,
+                   sc.get("total"), json.dumps(sc, ensure_ascii=False), now()))
         for sid, m in resolved.items():
             c.execute("INSERT INTO assets(video_id,kind,path,provenance,license) VALUES(?,?,?,?,?)",
                       (script.id, "clip_real" if m["kind"] == "video" else "foto_real", m["path"],

@@ -96,16 +96,124 @@ def _chatterbox():
     return _CB
 
 
-def _chatterbox_synth(lang, text, speed):
-    import hashlib
+_ASR = None
+MAX_TRIES = 4          # intentos por frase antes de quedarse con el mejor
+MAX_ERR = 0.15         # proporcion maxima de palabras distintas al guion
+
+
+def _asr():
+    """Transcriptor local (faster-whisper, MIT) para comprobar que la voz dijo exactamente el guion."""
+    global _ASR
+    if _ASR is None:
+        try:
+            from faster_whisper import WhisperModel
+            _ASR = WhisperModel(os.environ.get("YTF_ASR_MODEL", "small"), device="cpu", compute_type="int8")
+        except Exception as e:   # sin transcriptor no hay control: se registra y se sigue con un solo intento
+            print("aviso: sin control por transcripcion:", type(e).__name__, flush=True)
+            _ASR = False
+    return _ASR
+
+
+def _words(t):
+    import unicodedata
+    t = unicodedata.normalize("NFD", t.lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    out = []
+    for w in re.sub(r"[^a-z0-9ñ ]+", " ", t).split():
+        if w.isdigit() and int(w) < 1_000_000:   # el transcriptor escribe "28" donde el guion dice "veintiocho"
+            out += numero_es(int(w)).split()
+            continue
+        out.append(w)
+    return out
+
+
+_U = "cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte".split()
+_V = {21: "veintiuno", 22: "veintidos", 23: "veintitres", 24: "veinticuatro", 25: "veinticinco", 26: "veintiseis",
+      27: "veintisiete", 28: "veintiocho", 29: "veintinueve"}
+_D = {30: "treinta", 40: "cuarenta", 50: "cincuenta", 60: "sesenta", 70: "setenta", 80: "ochenta", 90: "noventa"}
+_C = {100: "ciento", 200: "doscientos", 300: "trescientos", 400: "cuatrocientos", 500: "quinientos",
+      600: "seiscientos", 700: "setecientos", 800: "ochocientos", 900: "novecientos"}
+
+
+def numero_es(n: int) -> str:
+    """Numero entero (0 a 999 999) en palabras, sin acentos, para comparar transcripciones."""
+    if n <= 20:
+        return _U[n]
+    if n < 30:
+        return _V[n]
+    if n < 100:
+        d, u = n // 10 * 10, n % 10
+        return _D[d] + ("" if not u else " y " + _U[u])
+    if n < 1000:
+        if n == 100:
+            return "cien"
+        c, r = n // 100 * 100, n % 100
+        return _C[c] + ("" if not r else " " + numero_es(r))
+    m, r = divmod(n, 1000)
+    head = "mil" if m == 1 else re.sub(r"uno$", "un", numero_es(m)) + " mil"
+    return head + ("" if not r else " " + numero_es(r))
+
+
+def word_error(ref: str, hyp: str) -> float:
+    """Distancia de edicion por palabras / palabras del guion (0 = identico)."""
+    r, h = _words(ref), _words(hyp)
+    if not r:
+        return 0.0 if not h else 1.0
+    prev = list(range(len(h) + 1))
+    for i in range(1, len(r) + 1):
+        cur = [i] + [0] * len(h)
+        for j in range(1, len(h) + 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (r[i - 1] != h[j - 1]))
+        prev = cur
+    return prev[-1] / len(r)
+
+
+def _transcribe(a):
+    asr = _asr()
+    if not asr:
+        return None
+    from scipy.signal import resample_poly
+    a16 = resample_poly(a, 2, 3).astype(np.float32)   # 24 kHz -> 16 kHz
+    segs, _ = asr.transcribe(a16, language="es", beam_size=1, vad_filter=False, condition_on_previous_text=False)
+    return " ".join(sg.text for sg in segs)
+
+
+def _chatterbox_once(m, lang, text, seed, temperature):
     import torch
-    m = _chatterbox()
-    # semilla fija por frase: el mismo texto siempre suena igual (reproducible)
-    torch.manual_seed(int(hashlib.sha1(text.encode()).hexdigest()[:8], 16))
+    torch.manual_seed(seed)
     with torch.inference_mode():
-        a = m.generate(text, language_id=lang).squeeze().cpu().numpy().astype(np.float32)
-    a = _resample(a, m.sr)
+        return m.generate(text, language_id=lang, temperature=temperature,
+                          cfg_weight=0.5, exaggeration=0.5).squeeze().cpu().numpy().astype(np.float32)
+
+
+def _chatterbox_synth(lang, text, speed):
+    """Genera la frase y la escucha con el transcriptor: si la voz agrego, cambio u omitio palabras
+    (Diego lo noto el 2026-12-09), se repite con otra semilla y temperatura mas baja."""
+    import hashlib
+    m = _chatterbox()
+    base = int(hashlib.sha1(text.encode()).hexdigest()[:8], 16)
+    best = None
+    for k in range(MAX_TRIES):
+        a = _chatterbox_once(m, lang, text, base + k * 7919, 0.8 if k == 0 else max(0.45, 0.7 - 0.1 * k))
+        a = _resample(a, m.sr)
+        hyp = _transcribe(_trim(a))
+        if hyp is None:
+            best = (0.0, a)
+            break
+        err = word_error(text, hyp)
+        if best is None or err < best[0]:
+            best = (err, a)
+        if err <= MAX_ERR:
+            break
+    STATS["frases"] += 1
+    STATS["reintentos"] += k
+    if best[0] > MAX_ERR:
+        STATS["dudosas"].append(round(best[0], 2))
+    a = best[1]
     return _tempo(a, speed) if abs(speed - 1.0) > 0.01 else a
+
+
+STATS = {"frases": 0, "reintentos": 0, "dudosas": []}
 
 
 def _resample(a, sr):

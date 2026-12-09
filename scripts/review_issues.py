@@ -27,6 +27,11 @@ for v in db.execute("SELECT v.*, p.youtube_id FROM videos v LEFT JOIN publicatio
     if thumbs:
         lines += ["", "**Miniaturas disponibles:** " + ", ".join(
             t["variant"] + (" (puesta)" if t["variant"] == rep["miniaturas"]["selected"] else "") for t in thumbs)]
+    sc = rep.get("puntuacion")
+    if sc:
+        lines += ["", f"**Puntuación interna:** {sc['total']}/100 (mínimo {sc['minimo']})",
+                  " · ".join(f"{k.replace('_', ' ')} {v}/{sc['maximos'][k]}" for k, v in sc["puntos"].items()),
+                  f"_Provisional hasta que lo veas: {', '.join(p.replace('_', ' ') for p in sc['provisional'])}._"]
     lines += ["", f"**Bloqueos:** {len(rep.get('bloqueos') or [])} · **Advertencias:** {len(rep.get('advertencias') or [])}"]
     lines += ["", "---", "Responde **/aprobar** para programarlo (o **/aprobar B_sospechosos** para elegir miniatura),",
               "o **/rechazar motivo** para descartarlo.",

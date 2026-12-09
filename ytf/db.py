@@ -39,6 +39,13 @@ CREATE TABLE IF NOT EXISTS ideas (
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, level TEXT, kind TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS fichas (
+  video_id TEXT PRIMARY KEY, pillar TEXT, format_name TEXT, topic TEXT, audience TEXT,
+  entertainment_goal TEXT, hook TEXT, hook_candidates TEXT, promise TEXT, sources TEXT,
+  estimated_cost_usd REAL, score REAL, score_detail TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS stats (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT, youtube_id TEXT, ventana TEXT, fetched_at TEXT,
+  views INTEGER, likes INTEGER, comments INTEGER, analytics TEXT, UNIQUE(video_id, ventana));
 """
 
 

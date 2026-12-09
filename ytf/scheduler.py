@@ -31,8 +31,9 @@ def slots(settings, start: datetime, days=14):
             h, m = map(int, hm.split(":"))
             out.append(("short", datetime(day.year, day.month, day.day, h, m, tzinfo=tz)))
         if DAYS[day.weekday()] in s["long_days"][: s["long_per_week"]]:
-            h, m = map(int, s["long_time"].split(":"))
-            out.append(("long", datetime(day.year, day.month, day.day, h, m, tzinfo=tz)))
+            for hm in s.get("long_times") or [s["long_time"]]:
+                h, m = map(int, hm.split(":"))
+                out.append(("long", datetime(day.year, day.month, day.day, h, m, tzinfo=tz)))
     return sorted([x for x in out if x[1] > base + timedelta(minutes=45)], key=lambda x: x[1])
 
 

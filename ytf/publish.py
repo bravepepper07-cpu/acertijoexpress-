@@ -18,6 +18,8 @@ import time
 
 from .db import DB, now
 
+# El flujo por codigo (device flow) solo admite youtube / youtube.readonly: YouTube Analytics
+# (retencion, CTR, ingresos) necesitaria otro tipo de conexion. Ver ytf/stats.py.
 SCOPES = ["https://www.googleapis.com/auth/youtube"]
 DEVICE_CODE_URL = "https://oauth2.googleapis.com/device/code"
 TOKEN_URL = "https://oauth2.googleapis.com/token"

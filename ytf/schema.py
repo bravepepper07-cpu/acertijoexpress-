@@ -83,6 +83,35 @@ class ThumbSpec(BaseModel):
     badge: Optional[str] = None
 
 
+Pillar = Literal["acertijos_logica", "datos_curiosos", "retos_visuales", "cultura_general",
+                 "misterios_historias", "experimentos_mentales", "experimental"]
+FormatName = Literal["acertijos_progresivos", "adivinanzas", "misterio_interactivo", "reto_visual",
+                     "datos_curiosos", "cultura_general", "experimento_mental", "historia_sorprendente",
+                     "decisiones_interactivas", "comparaciones", "memoria", "mitos_realidad", "experimental"]
+
+
+class Ficha(BaseModel):
+    """Ficha editorial obligatoria antes de producir (guia de Diego, seccion 33)."""
+    pillar: Pillar
+    format_name: FormatName
+    topic: str
+    audience: str = "adolescentes y adultos hispanohablantes"
+    entertainment_goal: str                  # curiosidad, sorpresa, intriga, competencia...
+    hook_candidates: list[str]               # 5 ganchos candidatos
+    hook: str                                # el elegido (debe estar entre los candidatos)
+    promise: str                             # lo que el espectador recibira
+    sources: list[str] = []                  # fuentes verificables de datos (URL o referencia)
+    estimated_cost_usd: float = 0.0
+
+    @model_validator(mode="after")
+    def _hooks(self):
+        if len(self.hook_candidates) != 5:
+            raise ValueError("la ficha necesita exactamente 5 ganchos candidatos")
+        if self.hook not in self.hook_candidates:
+            raise ValueError("el gancho elegido debe ser uno de los 5 candidatos")
+        return self
+
+
 class Concept(BaseModel):
     summary: str
     mechanics: list[str]
@@ -106,6 +135,7 @@ class VideoScript(BaseModel):
     synthetic_realistic: bool = False   # True => divulgar contenido alterado/sintetico realista
     authored_by: str = "unknown"
     clock: bool = False                 # reloj de tiempo restante en la esquina
+    ficha: Optional[Ficha] = None       # obligatoria para guiones nuevos (la QC la puntua)
 
     @model_validator(mode="after")
     def _checks(self):

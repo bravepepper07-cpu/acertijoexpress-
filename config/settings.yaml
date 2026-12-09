@@ -12,11 +12,12 @@ mode: 2
 validated_formats: []          # p. ej. ["short:ordering", "long:casos_detective"] tras validarlos
 
 schedule:                      # horario de Ciudad de Mexico
+  # Guia de Diego 2026-12-09: 2 largos + 2 Shorts al dia. Horarios de prueba; se ajustan con estadisticas reales.
   shorts_per_day: 2
-  shorts_times: ["13:00", "19:30"]
-  long_per_week: 7               # rampa inicial elegida por Diego: 1 largo + 2 Shorts al dia
+  shorts_times: ["10:00", "17:00"]
+  long_per_week: 7
   long_days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-  long_time: "18:00"
+  long_times: ["13:00", "20:00"]
   reduce_if_low_quality: true  # si no hay suficientes guiones aprobados y originales, publica menos
 
 voices: ["chatterbox:es", "em_alex", "ef_dora", "em_santa"]
@@ -28,7 +29,7 @@ budget:                        # USD. 0 = solo herramientas gratuitas.
   monthly_usd: 0
 
 youtube:
-  made_for_kids: true          # Decision de Diego 2026-12-08: todo el contenido es para ninos (sin comentarios)
+  made_for_kids: false         # Guia de Diego 2026-12-09: publico adolescentes y adultos (antes: para ninos)
   default_privacy: "private"
   playlist_long: null
   playlist_shorts: null
