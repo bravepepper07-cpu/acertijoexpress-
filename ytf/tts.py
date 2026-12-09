@@ -274,7 +274,11 @@ def _chatterbox_synth(lang, text, speed):
     base = int(hashlib.sha1(text.encode()).hexdigest()[:8], 16)
     best = None
     for k in range(MAX_TRIES):
-        a = _chatterbox_once(m, lang, text, base + k * 7919, 0.8 if k == 0 else max(0.4, 0.7 - 0.05 * k))
+        try:
+            a = _chatterbox_once(m, lang, text, base + k * 7919, 0.8 if k == 0 else max(0.4, 0.7 - 0.05 * k))
+        except (IndexError, RuntimeError) as e:   # falla interna del modelo en algunas semillas: se prueba otra
+            STATS.setdefault("motivos", []).append(f"fallo del modelo: {type(e).__name__}")
+            continue
         a = _resample(a, m.sr)
         ok, rate, cut, motivo = check_phrase(text, a)
         score = rate + (1.0 if motivo else 0.0)
@@ -282,6 +286,8 @@ def _chatterbox_synth(lang, text, speed):
             best = (score, cut, motivo)
         if ok:
             break
+    if best is None:
+        raise RuntimeError("el modelo de voz fallo en todos los intentos de una frase")
     STATS["frases"] += 1
     STATS["reintentos"] += k
     if best[0] > MAX_ERR:
