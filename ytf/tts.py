@@ -97,7 +97,7 @@ def _chatterbox():
 
 
 _ASR = None
-MAX_TRIES = 4          # intentos por frase antes de quedarse con el mejor
+MAX_TRIES = 8          # intentos por frase antes de quedarse con el mejor (en paralelo sale barato)
 MAX_ERR = 0.10         # proporcion maxima de palabras distintas al guion
 CHECK_VERSION = "v2"   # cambia la clave de la cache de voz cuando cambia el control
 
@@ -274,7 +274,7 @@ def _chatterbox_synth(lang, text, speed):
     base = int(hashlib.sha1(text.encode()).hexdigest()[:8], 16)
     best = None
     for k in range(MAX_TRIES):
-        a = _chatterbox_once(m, lang, text, base + k * 7919, 0.8 if k == 0 else max(0.4, 0.7 - 0.1 * k))
+        a = _chatterbox_once(m, lang, text, base + k * 7919, 0.8 if k == 0 else max(0.4, 0.7 - 0.05 * k))
         a = _resample(a, m.sr)
         ok, rate, cut, motivo = check_phrase(text, a)
         score = rate + (1.0 if motivo else 0.0)
