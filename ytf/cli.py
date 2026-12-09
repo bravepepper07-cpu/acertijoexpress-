@@ -28,6 +28,7 @@ def main(argv=None):
     p = sub.add_parser("produce"); p.add_argument("script"); p.add_argument("--workers", type=int, default=os.cpu_count())
     p = sub.add_parser("produce-inbox"); p.add_argument("--limit", type=int, default=0)
     sub.add_parser("rebuild-missing")
+    p = sub.add_parser("rehacer"); p.add_argument("ids", nargs="+")
     sub.add_parser("connect-youtube")
     sub.add_parser("upload-pending")
     p = sub.add_parser("approve"); p.add_argument("video_id"); p.add_argument("--thumb", default=None)
@@ -54,6 +55,16 @@ def main(argv=None):
             # el registro es publico: solo el tipo de bloqueo y la escena, nunca el texto del guion
             for b in rep.get("bloqueos", []):
                 print("   bloqueo:", ":".join(b.split(":")[:2])[:60])
+    elif a.cmd == "rehacer":
+        # Vuelve a producir y subir (en privado) videos ya subidos, p. ej. tras corregir la voz.
+        # El video anterior queda en YouTube como privado; se anota su id para borrarlo con permiso de Diego.
+        with db.conn() as c:
+            for vid in a.ids:
+                old = [r[0] for r in c.execute("SELECT youtube_id FROM publications WHERE video_id=?", (vid,))]
+                c.execute("DELETE FROM publications WHERE video_id=?", (vid,))
+                c.execute("UPDATE videos SET path=NULL WHERE id=?", (vid,))
+                db.log("rehacer", f"{vid}: anterior {','.join(x or '' for x in old)}", "info")
+                print(vid, "se rehace; anterior:", ",".join(x or "" for x in old))
     elif a.cmd == "rebuild-missing":
         # Los videos no se guardan en el repositorio: si uno aun no se subio y su archivo ya no existe
         # (otra ejecucion de GitHub Actions), se vuelve a renderizar desde su guion guardado.

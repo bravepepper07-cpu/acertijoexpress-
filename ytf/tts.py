@@ -98,7 +98,8 @@ def _chatterbox():
 
 _ASR = None
 MAX_TRIES = 4          # intentos por frase antes de quedarse con el mejor
-MAX_ERR = 0.15         # proporcion maxima de palabras distintas al guion
+MAX_ERR = 0.10         # proporcion maxima de palabras distintas al guion
+CHECK_VERSION = "v2"   # cambia la clave de la cache de voz cuando cambia el control
 
 
 def _asr():
@@ -108,9 +109,8 @@ def _asr():
         try:
             from faster_whisper import WhisperModel
             _ASR = WhisperModel(os.environ.get("YTF_ASR_MODEL", "small"), device="cpu", compute_type="int8")
-        except Exception as e:   # sin transcriptor no hay control: se registra y se sigue con un solo intento
-            print("aviso: sin control por transcripcion:", type(e).__name__, flush=True)
-            _ASR = False
+        except Exception as e:   # sin transcriptor no hay control: el video NO se produce (Diego, 2026-12-09)
+            raise RuntimeError(f"sin transcriptor para revisar la voz: {type(e).__name__}") from e
     return _ASR
 
 
@@ -169,13 +169,92 @@ def word_error(ref: str, hyp: str) -> float:
 
 
 def _transcribe(a):
+    """Devuelve [(palabra_normalizada, inicio_s, fin_s)] del audio a 24 kHz."""
     asr = _asr()
-    if not asr:
-        return None
     from scipy.signal import resample_poly
     a16 = resample_poly(a, 2, 3).astype(np.float32)   # 24 kHz -> 16 kHz
-    segs, _ = asr.transcribe(a16, language="es", beam_size=1, vad_filter=False, condition_on_previous_text=False)
-    return " ".join(sg.text for sg in segs)
+    segs, _ = asr.transcribe(a16, language="es", beam_size=5, vad_filter=False,
+                             condition_on_previous_text=False, word_timestamps=True)
+    out = []
+    for sg in segs:
+        for w in (sg.words or []):
+            for n in _words(w.word):
+                out.append((n, float(w.start), float(w.end)))
+    return out
+
+
+def _align(ref, hyp):
+    """Alinea palabras (distancia de edicion). Devuelve (errores, insertadas_en_medio, indice_hyp_del_ultimo_acierto_final)."""
+    n, m = len(ref), len(hyp)
+    D = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        D[i][0] = i
+    for j in range(m + 1):
+        D[0][j] = j
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            D[i][j] = min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + (ref[i - 1] != hyp[j - 1]))
+    # el final del guion puede quedar antes del final de la transcripcion: lo que sobra al final es "cola"
+    jbest = min(range(m + 1), key=lambda j: (D[n][j] + 0, -j)) if m else 0
+    # recorrido hacia atras para saber cual palabra de hyp corresponde a la ultima del guion
+    i, j, last_hit, ins = n, jbest, None, 0
+    while i > 0 and j > 0:
+        if D[i][j] == D[i - 1][j - 1] + (ref[i - 1] != hyp[j - 1]):
+            if ref[i - 1] == hyp[j - 1] and last_hit is None:
+                last_hit = j - 1
+            i, j = i - 1, j - 1
+        elif D[i][j] == D[i][j - 1] + 1:
+            ins += 1
+            j -= 1
+        else:
+            i -= 1
+    ins += j
+    return D[n][jbest], ins, last_hit, m - jbest
+
+
+def _cut_after(a, t_end):
+    """Corta en el primer silencio despues del final de la ultima palabra correcta (max. 0.45 s despues)."""
+    sr = SR
+    i0, i1 = int(max(0.0, t_end - 0.05) * sr), int((t_end + 0.45) * sr)
+    win = int(0.04 * sr)
+    cut = min(len(a), int((t_end + 0.2) * sr))
+    for k in range(i0, min(i1, len(a) - win), int(0.01 * sr)):
+        if np.sqrt(np.mean(a[k:k + win] ** 2)) < 0.012:
+            cut = k + win // 2
+            break
+    b = a[:cut].copy()
+    f = min(len(b), int(0.03 * sr))
+    if f:
+        b[-f:] *= np.linspace(1, 0, f, dtype=np.float32)
+    return b
+
+
+def check_phrase(text, a):
+    """Revisa una frase: devuelve (ok, error, audio_recortado, motivo)."""
+    ref = _words(text)
+    hw = _transcribe(_trim(a))
+    hyp = [w for w, _, _ in hw]
+    if not ref:
+        return True, 0.0, a, ""
+    err, ins, last_hit, tail = _align(ref, hyp)
+    rate = err / len(ref)
+    motivo = ""
+    t = _trim(a)
+    if last_hit is not None and hyp[last_hit] == ref[-1]:
+        t = _cut_after(t, hw[last_hit][2])          # quita cualquier balbuceo despues de la ultima palabra
+        if tail:
+            rate = (err) / len(ref)                     # la cola ya se recorto; no cuenta
+    else:
+        motivo = "final distinto"
+    if ins - tail >= 1:
+        motivo = motivo or "palabras agregadas"
+    # balbuceo que el transcriptor no escribe: la duracion delata (la voz dice ~3.6 palabras/s)
+    dur = len(_trim(t)) / SR
+    esperado = len(ref) / 3.6
+    if dur > esperado * 1.6 + 0.9:
+        motivo = motivo or "audio demasiado largo"
+    ok = rate <= MAX_ERR and not motivo
+    return ok, rate, t, motivo
 
 
 def _chatterbox_once(m, lang, text, seed, temperature):
@@ -187,28 +266,27 @@ def _chatterbox_once(m, lang, text, seed, temperature):
 
 
 def _chatterbox_synth(lang, text, speed):
-    """Genera la frase y la escucha con el transcriptor: si la voz agrego, cambio u omitio palabras
-    (Diego lo noto el 2026-12-09), se repite con otra semilla y temperatura mas baja."""
+    """Genera la frase y la escucha con el transcriptor (Diego, 2026-12-09: la voz agregaba palabras raras).
+    Se corta todo lo que venga despues de la ultima palabra del guion, y se repite con otra semilla y
+    temperatura mas baja si hay palabras distintas, agregadas o audio sobrante."""
     import hashlib
     m = _chatterbox()
     base = int(hashlib.sha1(text.encode()).hexdigest()[:8], 16)
     best = None
     for k in range(MAX_TRIES):
-        a = _chatterbox_once(m, lang, text, base + k * 7919, 0.8 if k == 0 else max(0.45, 0.7 - 0.1 * k))
+        a = _chatterbox_once(m, lang, text, base + k * 7919, 0.8 if k == 0 else max(0.4, 0.7 - 0.1 * k))
         a = _resample(a, m.sr)
-        hyp = _transcribe(_trim(a))
-        if hyp is None:
-            best = (0.0, a)
-            break
-        err = word_error(text, hyp)
-        if best is None or err < best[0]:
-            best = (err, a)
-        if err <= MAX_ERR:
+        ok, rate, cut, motivo = check_phrase(text, a)
+        score = rate + (1.0 if motivo else 0.0)
+        if best is None or score < best[0]:
+            best = (score, cut, motivo)
+        if ok:
             break
     STATS["frases"] += 1
     STATS["reintentos"] += k
     if best[0] > MAX_ERR:
         STATS["dudosas"].append(round(best[0], 2))
+        STATS.setdefault("motivos", []).append(best[2] or "palabras distintas")
     a = best[1]
     return _tempo(a, speed) if abs(speed - 1.0) > 0.01 else a
 

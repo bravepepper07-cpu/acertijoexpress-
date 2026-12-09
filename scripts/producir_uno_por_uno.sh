@@ -11,7 +11,7 @@ guardar() {
   for d in output/*/; do [ -d "$d" ] || continue; id=$(basename "$d"); mkdir -p review/$id
     cp $d/*.jpg $d/*.json $d/*.srt review/$id/ 2>/dev/null || true; done
   python -m ytf.vault lock
-  git add -A data content review
+  git add -A data content review rehacer.txt 2>/dev/null; git add -A data content review
   git commit -qm "Produccion automatica: $1" || echo "sin cambios"
   git pull -q --rebase && git push -q || echo "no se pudo hacer push"
   python -m ytf.vault unlock
@@ -23,6 +23,8 @@ subir() {
   python -m ytf.cli upload-pending || echo "fallo la subida (se reintenta despues)"
 }
 
+# videos que hay que rehacer (por ejemplo, tras corregir la voz): se vuelven a producir y subir
+if [ -f rehacer.txt ]; then python -m ytf.cli rehacer $(cat rehacer.txt) && git rm -q rehacer.txt; fi
 subir; python scripts/review_issues.py; guardar "pendientes"
 while ls content/inbox/*.json >/dev/null 2>&1; do
   if [ $(( $(date +%s) - INICIO )) -gt $LIMITE ]; then echo "tiempo agotado; sigue en la proxima ejecucion"; break; fi

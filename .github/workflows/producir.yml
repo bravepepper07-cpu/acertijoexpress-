@@ -12,7 +12,58 @@ permissions:
   issues: write
 concurrency: { group: produccion, cancel-in-progress: false }
 jobs:
+  # 1) Plan: que guiones pendientes se reparten entre maquinas (un largo se divide en 6 partes).
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { matriz: "${{ steps.p.outputs.matriz }}", n: "${{ steps.p.outputs.n }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Interruptor de emergencia
+        run: |
+          if [ -f KILL_SWITCH ] || [ "${{ vars.YTF_KILL }}" = "1" ]; then echo "Detenido por interruptor"; exit 1; fi
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -q -r requirements.txt
+      - name: Descifrar guiones
+        env: { YTF_MASTER_KEY: "${{ secrets.YTF_MASTER_KEY }}" }
+        run: python -m ytf.vault unlock
+      - id: p
+        run: |
+          m=$(python -m ytf.voz_paralela plan --max 8)
+          echo "matriz=$m" >> "$GITHUB_OUTPUT"
+          echo "n=$(echo "$m" | python -c 'import json,sys; print(len(json.load(sys.stdin)["include"]))')" >> "$GITHUB_OUTPUT"
+  # 2) Voz en paralelo: hasta 20 maquinas gratis a la vez generan y revisan la voz.
+  voz:
+    needs: plan
+    if: needs.plan.outputs.n != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matriz) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: pip install -q -r requirements.txt
+      - run: pip install -q chatterbox-tts "setuptools<81" --extra-index-url https://download.pytorch.org/whl/cpu && python -c "import perth; assert perth.PerthImplicitWatermarker"
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.cache/huggingface, key: chatterbox-mtl-whisper-v2 }
+      - name: Descifrar guiones
+        env: { YTF_MASTER_KEY: "${{ secrets.YTF_MASTER_KEY }}" }
+        run: python -m ytf.vault unlock
+      - name: Generar y revisar la voz de esta parte
+        env: { YTF_TTS_CACHE: tts_cache }
+        run: python -m ytf.voz_paralela export-rehacer && python -m ytf.voz_paralela gen "${{ matrix.guion }}" ${{ matrix.parte }} ${{ matrix.de }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "voz-${{ strategy.job-index }}", path: tts_cache, retention-days: 1, if-no-files-found: ignore }
+  # 3) Armar, revisar y subir (en privado) cada video con la voz ya lista.
   producir:
+    needs: [plan, voz]
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -41,6 +92,10 @@ jobs:
       # lo que dura una ejecucion de GitHub, y la siguiente sigue donde se quedo.
       - uses: actions/cache/restore@v4
         with: { path: tts_cache, key: "voz-${{ github.run_id }}", restore-keys: "voz-" }
+      - name: Juntar la voz generada en paralelo
+        if: needs.plan.outputs.n != '0'
+        uses: actions/download-artifact@v4
+        with: { pattern: "voz-*", path: tts_cache, merge-multiple: true }
       # Un video a la vez: se produce, se sube en privado, se abre su Issue y se guarda (cifrado).
       # Asi cada video llega al canal en cuanto esta listo, sin esperar al lote completo.
       - name: Producir y subir uno por uno
