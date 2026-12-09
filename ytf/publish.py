@@ -108,6 +108,30 @@ def idempotency_key(video_path: str, video_id: str) -> str:
     return f"{video_id}:{h.hexdigest()[:16]}"
 
 
+_CANAL = None
+
+
+def titulos_en_canal(yt) -> dict:
+    """Titulo -> id de los ultimos videos del canal (incluye privados). Evita subir dos veces el mismo video
+    aunque la base de datos no se haya guardado (Diego, 2026-12-09: 'no tienes que duplicarlos')."""
+    global _CANAL
+    if _CANAL is None or _CANAL.get("__yt") is not yt:
+        _CANAL = {"__yt": yt}
+        if not hasattr(yt, "channels"):
+            return _CANAL
+        ch = yt.channels().list(part="contentDetails", mine=True).execute()["items"][0]
+        pl = ch["contentDetails"]["relatedPlaylists"]["uploads"]
+        tok = None
+        for _ in range(4):   # hasta 200 videos recientes
+            r = yt.playlistItems().list(part="snippet", playlistId=pl, maxResults=50, pageToken=tok).execute()
+            for it in r.get("items", []):
+                _CANAL[it["snippet"]["title"].strip().lower()] = it["snippet"]["resourceId"]["videoId"]
+            tok = r.get("nextPageToken")
+            if not tok:
+                break
+    return _CANAL
+
+
 def upload(db: DB, yt, root: str, video_id: str, video_path: str, meta: dict, thumb_path: str | None,
            publish_at: str | None, made_for_kids: bool, synthetic: bool, privacy="private", max_retries=5,
            sleep=time.sleep) -> dict:
@@ -123,6 +147,13 @@ def upload(db: DB, yt, root: str, video_id: str, video_path: str, meta: dict, th
                       (video_id, key, "pendiente", privacy, publish_at, now()))
     from googleapiclient.http import MediaFileUpload
     from googleapiclient.errors import HttpError
+    ya = titulos_en_canal(yt).get(meta["title"].strip().lower())
+    if ya:
+        with db.conn() as c:
+            c.execute("UPDATE publications SET youtube_id=?,status=?,updated_at=? WHERE idempotency_key=?",
+                      (ya, "subido", now(), key))
+        db.log("publish", f"{video_id} ya estaba en el canal como {ya}: no se sube otra vez")
+        return {"status": "ya_en_canal", "youtube_id": ya}
     status = {"privacyStatus": privacy, "selfDeclaredMadeForKids": made_for_kids,
               "containsSyntheticMedia": synthetic}
     if publish_at:
@@ -149,6 +180,7 @@ def upload(db: DB, yt, root: str, video_id: str, video_path: str, meta: dict, th
                 continue
             raise
     yid = response["id"]
+    titulos_en_canal(yt)[meta["title"].strip().lower()] = yid
     with db.conn() as c:
         c.execute("UPDATE publications SET youtube_id=?,status=?,updated_at=? WHERE idempotency_key=?",
                   (yid, "subido", now(), key))

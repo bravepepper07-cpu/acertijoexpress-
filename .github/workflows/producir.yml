@@ -5,7 +5,7 @@ on:
   push:
     paths: ["content/inbox/**"]
   schedule:
-    - cron: "0 3,9,15,21 * * *"   # cada 6 horas: sigue con los guiones pendientes
+    - cron: "17 */2 * * *"   # cada 2 horas: sigue con los guiones pendientes y reintenta subidas
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,7 +29,7 @@ jobs:
         run: python -m ytf.vault unlock
       - id: p
         run: |
-          m=$(python -m ytf.voz_paralela plan --max 8)
+          m=$(python -m ytf.voz_paralela plan --max 16)
           echo "matriz=$m" >> "$GITHUB_OUTPUT"
           echo "n=$(echo "$m" | python -c 'import json,sys; print(len(json.load(sys.stdin)["include"]))')" >> "$GITHUB_OUTPUT"
   # 2) Voz en paralelo: hasta 20 maquinas gratis a la vez generan y revisan la voz.

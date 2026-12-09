@@ -73,16 +73,27 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
     with db.conn() as c:
         rows = [dict(r) for r in c.execute(
             "SELECT v.* FROM videos v LEFT JOIN publications p ON p.video_id=v.id "
-            "WHERE p.id IS NULL AND v.qc_status!='rechazado' ORDER BY v.created_at")]
+            "WHERE (p.id IS NULL OR p.youtube_id IS NULL) AND v.qc_status!='rechazado' ORDER BY v.created_at")]
     res = []
     for v in rows:
+        if not v["path"] or not os.path.exists(v["path"]):
+            continue
         rep = json.loads(v["qc_report"])
         validated = settings["mode"] == 3 and v["qc_status"] == "aprobado_internamente" and \
             any(v["format"] == x.split(":")[0] for x in settings.get("validated_formats", []))
         publish_at = next_free_slot(db, settings, v["format"], now) if validated else None
-        r = upload(db, yt, ROOT, v["id"], v["path"], _meta(v["id"], outroot), v["thumbnail"], publish_at,
-                   settings["youtube"]["made_for_kids"], bool(rep.get("sintetico_realista", False)))
+        try:
+            r = upload(db, yt, ROOT, v["id"], v["path"], _meta(v["id"], outroot), v["thumbnail"], publish_at,
+                       settings["youtube"]["made_for_kids"], bool(rep.get("sintetico_realista", False)))
+        except Exception as e:   # limite diario de YouTube: se deja pendiente y se reintenta en la proxima ronda
+            if "uploadLimitExceeded" in str(e) or "quotaExceeded" in str(e):
+                r = {"status": "limite", "motivo": "YouTube no deja subir mas por hoy; se reintenta despues"}
+            else:
+                raise
         r["video"] = v["id"]
+        if r.get("status") == "limite":
+            res.append(r)
+            break
         r["modo"] = "programado" if publish_at else "privado_para_revision"
         res.append(r)
     return {"subidos": res}
