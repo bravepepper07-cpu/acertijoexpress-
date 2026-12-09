@@ -74,9 +74,26 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
         rows = [dict(r) for r in c.execute(
             "SELECT v.* FROM videos v LEFT JOIN publications p ON p.video_id=v.id "
             "WHERE (p.id IS NULL OR p.youtube_id IS NULL) AND v.qc_status!='rechazado' ORDER BY v.created_at")]
+    # Diego (2026-12-09): reserva grande, pero solo 3 largos y 3 Shorts al dia (hora de CDMX)
+    cupo = settings.get("subidas_por_dia", {"long": 3, "short": 3})
+    tz = ZoneInfo(settings.get("timezone", "America/Mexico_City"))
+    hoy = (now or datetime.now(tz)).astimezone(tz).date().isoformat()
+    usados = {"long": 0, "short": 0}
+    with db.conn() as c:
+        for f, ts in c.execute("SELECT v.format, p.updated_at FROM publications p JOIN videos v ON v.id=p.video_id "
+                               "WHERE p.youtube_id IS NOT NULL AND p.status='subido'"):
+            try:
+                d = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                d = d if d.tzinfo else d.replace(tzinfo=ZoneInfo("UTC"))
+                if d.astimezone(tz).date().isoformat() == hoy:
+                    usados[f] = usados.get(f, 0) + 1
+            except Exception:
+                pass
     res = []
     for v in rows:
         if not v["path"] or not os.path.exists(v["path"]):
+            continue
+        if usados.get(v["format"], 0) >= cupo.get(v["format"], 3):
             continue
         rep = json.loads(v["qc_report"])
         validated = settings["mode"] == 3 and v["qc_status"] == "aprobado_internamente" and \
@@ -91,6 +108,8 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
             else:
                 raise
         r["video"] = v["id"]
+        if r.get("status") in ("subido", "ya_en_canal"):
+            usados[v["format"]] = usados.get(v["format"], 0) + 1
         if r.get("status") == "limite":
             res.append(r)
             break
