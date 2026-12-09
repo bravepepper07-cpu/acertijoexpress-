@@ -13,7 +13,11 @@ guardar() {
   python -m ytf.vault lock
   git add -A data content review rehacer.txt 2>/dev/null; git add -A data content review
   git commit -qm "Produccion automatica: $1" || echo "sin cambios"
-  git pull -q --rebase && git push -q || echo "no se pudo hacer push"
+  # los archivos cifrados cambian de bytes en cada guardado: si otro trabajo guardo antes, gana lo nuestro
+  for i in 1 2 3; do
+    if git pull -q --rebase -X theirs; then git push -q && break; else git rebase --abort 2>/dev/null; fi
+    sleep 5
+  done || echo "no se pudo hacer push"
   python -m ytf.vault unlock
 }
 
