@@ -90,10 +90,13 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
             except Exception:
                 pass
     res = []
+    diag = {"pendientes": len(rows), "sin_archivo": 0, "cupo_lleno": 0, "usados_hoy": dict(usados)}
     for v in rows:
         if not v["path"] or not os.path.exists(v["path"]):
+            diag["sin_archivo"] += 1
             continue
         if usados.get(v["format"], 0) >= cupo.get(v["format"], 3):
+            diag["cupo_lleno"] += 1
             continue
         rep = json.loads(v["qc_report"])
         validated = settings["mode"] == 3 and v["qc_status"] == "aprobado_internamente" and \
@@ -115,7 +118,7 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
             break
         r["modo"] = "programado" if publish_at else "privado_para_revision"
         res.append(r)
-    return {"subidos": res}
+    return {"subidos": res, "diagnostico": diag}
 
 
 def approve(db: DB, settings, video_id, yt, thumb_choice=None, outroot=None, now=None):
