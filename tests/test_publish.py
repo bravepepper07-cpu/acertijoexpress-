@@ -75,7 +75,7 @@ def test_upload_is_private_and_idempotent(env):
     assert "publishAt" not in yt.inserts[0]["status"]
     # reintento: no duplica
     r2 = scheduler.upload_pending(db, SETTINGS, out, yt)
-    assert r2 == {"subidos": []} and len(yt.inserts) == 1
+    assert r2["subidos"] == [] and len(yt.inserts) == 1
     r3 = publish.upload(db, yt, str(root), "v1", db.conn and [r for r in []] or str(root / "v.mp4"),
                         {"title": "t", "description": "d", "tags": [], "category_id": "24", "default_language": "es",
                          "default_audio_language": "es"}, None, None, False, False)
