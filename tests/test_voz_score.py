@@ -31,3 +31,20 @@ def test_cut_after_quita_audio_sobrante():
     a = np.concatenate([voz, np.zeros(int(0.1 * sr), np.float32), voz])         # pausa y balbuceo
     b = tts._cut_after(a, 1.0)
     assert len(b) < int(1.2 * sr)
+
+
+def test_invitaciones_suscripcion():
+    from ytf.schema import VideoScript
+    from ytf import cta
+    base = dict(id="x", format="short", family="arcade", concept=dict(summary="s", mechanics=["m"], narrative_structure="n"),
+                verifications=[dict(question="q", answer="a", kind="manual")], seo=dict(titles=["t1", "t2", "t3", "t4", "t5"], description="d", tags=["t"]))
+    sc = [dict(id="h1", role="hook", layout="title", purpose="p", narration="Gancho."),
+          dict(id="p1", role="clue", layout="evidence", purpose="p", narration="Pista."),
+          dict(id="q1", role="challenge", layout="countdown", purpose="p", narration="¿Pregunta?", countdown=5),
+          dict(id="r1", role="reveal", layout="reveal", purpose="p", narration="Respuesta.")]
+    s = VideoScript.model_validate(dict(base, scenes=sc))
+    cta.apply(s); cta.apply(s)
+    n = [x.narration for x in s.scenes]
+    assert n[0] == "Gancho."                      # el gancho no se toca
+    assert sum("uscr" in x for x in n) == 3       # inicio, mitad y final, sin duplicar
+    assert n[2].endswith("¿Pregunta?") and n[3].endswith("reto.")

@@ -8,6 +8,7 @@ from ytf.render.engine import frame_for
 from ytf.render.theme import FAMILIES
 for f in sys.argv[1:]:
     s = VideoScript.model_validate_json(open(f).read())
+    from ytf import cta; cta.apply(s)   # igual que al producir
     facts = factcheck.verify_all(s.verifications)
     t = 0.0; tim = []
     for sc in s.scenes:

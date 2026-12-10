@@ -20,6 +20,9 @@ def _load(path):
     if st.get("force_voice"):
         s.voice = st["force_voice"]
         s.voice_speed = st.get("force_voice_speed", s.voice_speed)
+    if st.get("invitar_suscripcion", True):
+        from . import cta
+        cta.apply(s)
     return s
 
 

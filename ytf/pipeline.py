@@ -44,7 +44,12 @@ def produce(script_path: str, outroot: str, db: DB, workers=4, keep_work=False) 
     if settings.get("force_voice"):
         script.voice = settings["force_voice"]
         script.voice_speed = settings.get("force_voice_speed", script.voice_speed)
+    if settings.get("invitar_suscripcion", True):
+        from . import cta
+        cta.apply(script)
     rr = engine.render(script, out, workers=workers, media=resolved)
+    if settings.get("invitar_suscripcion", True):
+        open(os.path.join(out, "cta.txt"), "w").write(cta.VERSION)
     costs.record(db, "narracion", "kokoro_local", 0.0, script.id)
     costs.record(db, "renderizado", "render_local", 0.0, script.id)
     try:

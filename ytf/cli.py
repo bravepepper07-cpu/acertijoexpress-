@@ -72,11 +72,25 @@ def main(argv=None):
         with db.conn() as c:
             rows = [dict(r) for r in c.execute(
                 "SELECT v.id, v.path, s.json FROM videos v LEFT JOIN publications p ON p.video_id=v.id "
-                "JOIN scripts s ON s.concept_id=v.id WHERE p.id IS NULL AND v.qc_status!='rechazado' AND v.review_status!='rechazado' "
-                "AND s.version=(SELECT MAX(version) FROM scripts WHERE concept_id=v.id)")]
+                "JOIN scripts s ON s.concept_id=v.id WHERE (p.id IS NULL OR p.youtube_id IS NULL) AND v.qc_status!='rechazado' AND v.review_status!='rechazado' "
+                "AND s.version=(SELECT MAX(version) FROM scripts WHERE concept_id=v.id) ORDER BY v.created_at")]
+        # solo los que se pueden subir hoy (3 largos + 3 Shorts): el resto se arma el dia que le toque
+        tope = load_settings().get("subidas_por_dia", {"long": 3, "short": 3})
+        cuenta = {}
+        elegidos = []
+        for r in rows:
+            fmt = json.loads(r["json"]).get("format", "long")
+            if cuenta.get(fmt, 0) < tope.get(fmt, 3):
+                cuenta[fmt] = cuenta.get(fmt, 0) + 1
+                elegidos.append(r)
+        rows = elegidos
         for r in rows:
             if r["path"] and os.path.exists(r["path"]):
-                continue
+                # tambien se rehace si se hizo antes de las invitaciones a suscribirse (Diego, 2026-12-10)
+                from . import cta
+                mk = os.path.join(os.path.dirname(r["path"]), "cta.txt")
+                if os.path.exists(mk) and open(mk).read().strip() == cta.VERSION:
+                    continue
             with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
                 f.write(r["json"])
             rep = produce(f.name, OUT, db)

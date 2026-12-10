@@ -39,3 +39,6 @@ quality:
 
 # Diego 2026-12-09: reserva de 20+20; se suben en privado 3 largos y 3 Shorts por dia (hora CDMX)
 subidas_por_dia: { long: 3, short: 3 }
+
+# Diego 2026-12-10: invitar a suscribirse al inicio, a la mitad y al final de cada video (ytf/cta.py)
+invitar_suscripcion: true
