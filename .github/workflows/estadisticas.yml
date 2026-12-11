@@ -23,4 +23,8 @@ jobs:
           git config user.name "ytf-bot"; git config user.email "ytf-bot@users.noreply.github.com"
           git add -A data content review
           git commit -qm "Estadisticas diarias" || echo "sin cambios"
-          git pull -q --rebase && git push -q
+          # los archivos cifrados cambian de bytes en cada guardado: si otro trabajo guardo antes, gana lo nuestro
+          for i in 1 2 3; do
+            if git pull -q --rebase -X theirs; then git push -q && break; else git rebase --abort 2>/dev/null; fi
+            sleep 5
+          done
