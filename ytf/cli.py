@@ -78,6 +78,11 @@ def main(argv=None):
         tope = load_settings().get("subidas_por_dia", {"long": 3, "short": 3})
         cuenta = {}
         elegidos = []
+        # las muestras pedidas para revisar (muestras.txt) se arman primero y no cuentan para el tope
+        ml = os.path.join(ROOT, "muestras.txt")
+        pedidas = set(open(ml).read().split()) if os.path.exists(ml) else set()
+        elegidos = [r for r in rows if r["id"] in pedidas]
+        rows = [r for r in rows if r["id"] not in pedidas]
         for r in rows:
             fmt = json.loads(r["json"]).get("format", "long")
             if cuenta.get(fmt, 0) < tope.get(fmt, 3):

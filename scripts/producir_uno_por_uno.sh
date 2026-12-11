@@ -11,7 +11,8 @@ guardar() {
   for d in output/*/; do [ -d "$d" ] || continue; id=$(basename "$d"); mkdir -p review/$id
     cp $d/*.jpg $d/*.json $d/*.srt review/$id/ 2>/dev/null || true; done
   python -m ytf.vault lock
-  git add -A data content review rehacer.txt 2>/dev/null; git add -A data content review
+  python scripts/muestra.py || true
+  git add -A data content review rehacer.txt muestras 2>/dev/null; git add -A data content review
   git commit -qm "Produccion automatica: $1" || echo "sin cambios"
   # los archivos cifrados cambian de bytes en cada guardado: si otro trabajo guardo antes, gana lo nuestro
   for i in 1 2 3; do
