@@ -56,6 +56,28 @@ class Ctx:
     fr: Frame
     issues: list = field(default_factory=list)
     media: Optional[dict] = None     # medio real resuelto para la escena (autor, licencia)
+    clock: bool = False              # video con reloj de cuenta regresiva (estilo lista rapida)
+
+
+def media_boxes(layout, fr):
+    """Cajas (x, y, w, h) donde el motor pone los clips en los layouts de lista rapida."""
+    if layout == "media_marco":
+        return [(150, 400, 780, 640)] if fr.vertical else [(420, 190, 1080, 620)]
+    if layout == "media_doble":
+        return [(110, 450, 860, 400), (110, 880, 860, 400)] if fr.vertical else [(110, 300, 830, 620), (980, 300, 830, 620)]
+    if layout == "comparacion":
+        return [(70, 380, 410, 440), (530, 380, 410, 440)] if fr.vertical else [(170, 200, 620, 440), (1130, 200, 620, 440)]
+    return []
+
+
+def _pct(item):
+    """'Hoja de té: 4%' -> ('Hoja de té', 4.0, '4%')"""
+    import re
+    m = re.search(r"(-?[0-9]+(?:[.,][0-9]+)?)\s*%?\s*$", item)
+    if not m:
+        return item, None, ""
+    lab = item[:m.start()].rstrip(" :|-")
+    return lab or item, float(m.group(1).replace(",", ".")), item[m.start():].strip()
 
 
 def _center_x(fr, w):
@@ -74,7 +96,7 @@ def build(scene, ctx: Ctx) -> list[Layer]:
     L.append(Layer(bug, sx0, sy0 - (0 if v else 10), anim="none", name="brand", collide=False, persistent=True))
     if scene.score_chip:
         c = D.chip(scene.score_chip, fam, 0.9 if v else 1.0)
-        L.append(Layer(c, sx1 - c.width, sy0 - (0 if v else 6), anim="pop", name="score", collide=False, persistent=True))
+        L.append(Layer(c, sx1 - c.width - (210 if ctx.clock else 0), sy0 - (0 if v else 6), anim="pop", name="score", collide=False, persistent=True))
     top = sy0 + (90 if v else 100)
     lay = scene.layout
     head_font = fam.heading_font
@@ -83,6 +105,21 @@ def build(scene, ctx: Ctx) -> list[Layer]:
         t = D.text_layer(text, head_font, width or SW, max_h, start, minimum, color or fam.text, stroke=0)
         L.append(Layer(t, _center_x(fr, t.width), y, delay=0.05, anim=scene.animation if scene.animation != "stagger" else "slide_up", name="heading"))
         return y + t.height
+
+    if lay == "title" and ctx.clock:
+        # portada de lista rapida: texto grande apilado y reloj despertador
+        ic = D.clock_icon(260 if v else 230)
+        y = top + (80 if v else 30)
+        L.append(Layer(ic, _center_x(fr, ic.width), y, delay=0.0, anim="pop", name="reloj"))
+        y += ic.height + 10
+        if scene.heading:
+            t = D.text_layer(scene.heading.upper(), FONTS["black"], SW, 470 if v else 380, 150 if v else 140, 60, BRAND["white"], stroke=10)
+            L.append(Layer(t, _center_x(fr, t.width), y, delay=0.15, anim="pop", name="heading"))
+            y += t.height + 20
+        if scene.body:
+            t = D.text_layer(scene.body.upper(), FONTS["black"], SW, 160, 80, 40, BRAND["yellow"], stroke=8)
+            L.append(Layer(t, _center_x(fr, t.width), y, delay=0.4, anim="pop", name="body"))
+        return _extras(scene, ctx, L)
 
     if lay in ("title", "outro"):
         if v:
@@ -111,7 +148,7 @@ def build(scene, ctx: Ctx) -> list[Layer]:
             if scene.body:
                 t = D.text_layer(scene.body, fam.body_font, colw, 300, 54, 30, fam.text, align="left")
                 L.append(Layer(t, sx0, y, delay=0.35, name="body"))
-        return L
+        return _extras(scene, ctx, L)
 
     # encabezado comun
     y = top
@@ -232,6 +269,34 @@ def build(scene, ctx: Ctx) -> list[Layer]:
         if scene.body:
             b = D.card_with_text(scene.body, SW, int(min(sy1 - y, 560 if v else 330)), fam, start=60 if v else 48, minimum=28, align="center")
             L.append(Layer(b, sx0 - 24, y - 24, delay=0.7, name="explain"))
+    elif lay in ("media_marco", "media_doble"):
+        # los clips los pone el motor en media_boxes(); aqui el titulo del dato y los creditos
+        if scene.body:
+            bx = media_boxes(lay, fr)
+            by = max(b[1] + b[3] for b in bx) + 40
+            if by + 90 < sy1:
+                t = D.text_layer(scene.body, FONTS["black"], SW, sy1 - by, 64 if v else 54, 30, BRAND["white"], stroke=7)
+                L.append(Layer(t, _center_x(fr, t.width), by, delay=0.3, name="body"))
+    elif lay == "comparacion":
+        # las dos mitades de color las pinta el motor como fondo (debajo de los clips)
+        bx = media_boxes(lay, fr)
+        vals = [_pct(it) for it in scene.items[:2]]
+        mx = max([x[1] for x in vals if x[1] is not None] or [1.0]) or 1.0
+        for i, (lab, val, txt) in enumerate(vals):
+            x, yb, w, h = bx[i]
+            ly = yb + h + 24
+            t = D.text_layer(lab, FONTS["black"], w, 100, 56 if v else 58, 28, BRAND["white"], stroke=6)
+            L.append(Layer(t, x + (w - t.width) // 2, ly, delay=0.2 + 0.3 * i, anim="pop", name=f"lab{i}"))
+            if val is not None:
+                bw, bh = w, 48
+                d0 = 0.8 + 0.3 * i
+                frac = val / mx
+                L.append(Layer(None, x, ly + t.height + 18, delay=d0, anim="none", name=f"bar{i}", collide=False,
+                               dyn=lambda tt, frac=frac, d0=d0, bw=bw, bh=bh: D.bar(bw, bh, frac * min(1.0, max(0.0, (tt - d0) / 1.6)), (240, 60, 60))))
+                L.append(Layer(None, x + (w - 260) // 2, ly + t.height + 18 + bh + 4, delay=d0, anim="none", name=f"pct{i}", collide=False,
+                               dyn=lambda tt, val=val, txt=txt, d0=d0: D.text_layer(
+                                   (txt if tt - d0 >= 1.6 else (f"{val * max(0.0, (tt - d0) / 1.6):.{2 if val % 1 else 0}f}".rstrip("0").rstrip(".") + ("%" if "%" in txt else ""))) or " ",
+                                   FONTS["black"], 260, 100, 76 if v else 72, 40, BRAND["white"], stroke=7)))
     elif lay == "media_reveal":
         # foto/clip real a pantalla completa (lo pone el motor); aqui solo la franja con la respuesta
         band_h = 300 if v else 250
@@ -254,6 +319,24 @@ def build(scene, ctx: Ctx) -> list[Layer]:
             # en vertical la parte baja la tapa la interfaz de Shorts: el credito va sobre la etiqueta
             cy_ = sy1 - 36 if not v else ay - c.height + 6 - ct.height - 14
             L.append(Layer(ct, sx0, cy_, anim="none", name="credit", collide=False))
+    return _extras(scene, ctx, L)
+
+
+def _extras(scene, ctx, L):
+    """Emoji de reaccion y sello de falso/cierto (estilo lista rapida)."""
+    sx0, sy0, sx1, sy1 = ctx.fr.safe
+    v = ctx.fr.vertical
+    if getattr(scene, "stamp", None):
+        sz = 420 if v else 360
+        L.append(Layer(D.stamp(scene.stamp, sz), _center_x(ctx.fr, sz), (sy0 + sy1) // 2 - sz // 2, delay=0.9, anim="pop",
+                       name="stamp", collide=False))
+    if getattr(scene, "reaction", None):
+        sz = 240 if v else 220
+        rx, ry = sx1 - sz - 10, sy1 - sz - 10
+        if scene.layout == "comparacion":   # entre las dos mitades
+            rx, ry = _center_x(ctx.fr, sz), sy0 + 60
+        L.append(Layer(None, rx, ry, delay=0.5, anim="pop", name="reaction", collide=False,
+                       dyn=lambda t, k=scene.reaction, sz=sz: D.emoji_face(k, sz, t).rotate(6 * math.sin(t * 4), resample=Image.BICUBIC)))
     return L
 
 

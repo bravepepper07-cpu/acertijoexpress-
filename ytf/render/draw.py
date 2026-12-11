@@ -368,3 +368,121 @@ def ring_timer(remaining: float, total: float, size: int, fam):
     f = font(FONTS["black"], int(s * .42))
     d.text((s / 2, s / 2), str(n), font=f, fill=BRAND["white"], anchor="mm")
     return img.resize((size, size), Image.LANCZOS)
+
+
+# ---- estilo de lista rapida (Diego, 2026-12-11): fondos animados, emojis, sellos, barras, reloj ----
+_ORANGE = (255, 122, 0)
+_ORANGE2 = (255, 160, 30)
+_RED = (238, 52, 70)
+
+
+def anim_bg(W, H, t, kind="ondas"):
+    """Fondo de colores en movimiento detras de los clips: ondas naranjas o mosaico morado."""
+    if kind == "mosaico":
+        img = Image.new("RGB", (W, H), (70, 40, 200))
+        d = ImageDraw.Draw(img)
+        cs = max(60, W // 16)
+        for gy in range(0, H + cs, cs):
+            for gx in range(0, W + cs, cs):
+                ph = math.sin(gx * 0.013 + gy * 0.021 + t * 1.3)
+                c = (int(90 + 60 * ph), int(50 + 30 * ph), int(210 + 40 * ph))
+                d.rectangle((gx, gy, gx + cs - 2, gy + cs - 2), fill=tuple(max(0, min(255, v)) for v in c))
+        return img.convert("RGBA")
+    img = Image.new("RGB", (W, H), _ORANGE)
+    d = ImageDraw.Draw(img)
+    for k, col in enumerate([(255, 70, 70), (255, 100, 40), _ORANGE2, (255, 190, 60)]):
+        pts = []
+        base = H * (0.15 + 0.25 * k)
+        for x in range(0, W + 41, 40):
+            pts.append((x, base + math.sin(x * 0.006 + t * (0.8 + 0.2 * k) + k) * H * 0.07))
+        d.polygon([(0, 0), *pts, (W, 0)] if k == 0 else [(0, H), *pts, (W, H)], fill=col)
+    return img.convert("RGBA")
+
+
+def emoji_face(kind, size, t=0.0):
+    """Cara de reaccion dibujada (original del canal): sorpresa, risa, ojos, pensando."""
+    S = size * 2
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse((S * .04, S * .04, S * .96, S * .96), fill=(255, 204, 51), outline=(200, 130, 20), width=int(S * .025))
+    ink = (60, 40, 20)
+    look = math.sin(t * 3) * S * .02
+    if kind == "ojos":
+        for cx in (S * .34, S * .66):
+            d.ellipse((cx - S * .14, S * .24, cx + S * .14, S * .56), fill=(255, 255, 255), outline=ink, width=int(S * .02))
+            d.ellipse((cx - S * .06 + look, S * .34, cx + S * .06 + look, S * .48), fill=ink)
+        d.line((S * .38, S * .74, S * .62, S * .74), fill=ink, width=int(S * .04))
+    else:
+        for cx in (S * .35, S * .65):
+            if kind == "risa":
+                d.arc((cx - S * .09, S * .30, cx + S * .09, S * .46), 200, 340, fill=ink, width=int(S * .04))
+            else:
+                d.ellipse((cx - S * .05, S * .30, cx + S * .05, S * .44), fill=ink)
+        if kind == "sorpresa":
+            r = S * (.09 + .01 * math.sin(t * 6))
+            d.ellipse((S * .5 - r, S * .62 - r * 1.2, S * .5 + r, S * .62 + r * 1.2), fill=ink)
+        elif kind == "risa":
+            d.chord((S * .27, S * .48, S * .73, S * .84), 0, 180, fill=ink)
+            d.chord((S * .33, S * .66, S * .67, S * .84), 0, 180, fill=(230, 80, 90))
+        else:  # pensando
+            d.line((S * .38, S * .70, S * .62, S * .66), fill=ink, width=int(S * .04))
+            d.ellipse((S * .62, S * .70, S * .90, S * .92), fill=(255, 214, 90), outline=(200, 130, 20), width=int(S * .02))
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def stamp(kind, size):
+    """Tacha roja (falso) o palomita verde (cierto)."""
+    S = size * 2
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    w = int(S * .16)
+    if kind == "falso":
+        for a, b in (((S * .12, S * .12), (S * .88, S * .88)), ((S * .88, S * .12), (S * .12, S * .88))):
+            d.line((a, b), fill=(255, 255, 255), width=w + int(S * .05))
+        for a, b in (((S * .12, S * .12), (S * .88, S * .88)), ((S * .88, S * .12), (S * .12, S * .88))):
+            d.line((a, b), fill=_RED, width=w)
+    else:
+        pts = [(S * .12, S * .55), (S * .40, S * .82), (S * .90, S * .20)]
+        d.line(pts, fill=(255, 255, 255), width=w + int(S * .05), joint="curve")
+        d.line(pts, fill=(64, 205, 130), width=w, joint="curve")
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def clock_icon(size):
+    """Reloj despertador para la portada."""
+    S = size * 2
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for cx in (S * .25, S * .75):
+        d.ellipse((cx - S * .14, S * .05, cx + S * .14, S * .30), fill=_RED, outline=(255, 255, 255), width=int(S * .02))
+    d.ellipse((S * .1, S * .14, S * .9, S * .94), fill=(255, 255, 255), outline=_RED, width=int(S * .07))
+    c = (S * .5, S * .54)
+    d.line((c, (S * .5, S * .30)), fill=(30, 30, 40), width=int(S * .05))
+    d.line((c, (S * .68, S * .62)), fill=(30, 30, 40), width=int(S * .05))
+    d.ellipse((c[0] - S * .04, c[1] - S * .04, c[0] + S * .04, c[1] + S * .04), fill=_RED)
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def framed(img, radius=26, border=10):
+    """Marco blanco redondeado con sombra para un clip o foto."""
+    w, h = img.size
+    out = Image.new("RGBA", (w + border * 2 + 24, h + border * 2 + 24), (0, 0, 0, 0))
+    sh = Image.new("L", out.size, 0)
+    ImageDraw.Draw(sh).rounded_rectangle((16, 20, w + border * 2 + 16, h + border * 2 + 20), radius + border, fill=120)
+    sh = sh.filter(ImageFilter.GaussianBlur(10))
+    out.paste((0, 0, 0, 255), (0, 0), sh)
+    ImageDraw.Draw(out).rounded_rectangle((0, 0, w + border * 2, h + border * 2), radius + border, fill=(255, 255, 255, 255))
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), radius, fill=255)
+    out.paste(img.convert("RGB"), (border, border), m)
+    return out
+
+
+def bar(w, h, frac, col):
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), h // 2, fill=(255, 255, 255, 230), outline=(30, 30, 40, 255), width=4)
+    fw = int((w - 12) * max(0.0, min(1.0, frac)))
+    if fw > h // 2:
+        d.rounded_rectangle((6, 6, 6 + fw, h - 7), (h - 12) // 2, fill=(*col, 255))
+    return img

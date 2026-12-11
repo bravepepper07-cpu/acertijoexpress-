@@ -17,7 +17,7 @@ for f in sys.argv[1:]:
         tim.append({"id": sc.id, "start": t, "dur": d, "narr_start": t + 0.4, "narr_dur": nd, "cd_start": 0}); t += d
     fr = frame_for(s.format); issues = []
     for sc, tm in zip(s.scenes, tim):
-        ctx = Ctx(FAMILIES[s.family], fr, media={"kind": "video", "author": "Autor de Prueba", "license": "CC BY 4.0", "provider": "c", "source": "s", "path": None} if sc.media else None)
+        ctx = Ctx(FAMILIES[s.family], fr, clock=bool(s.clock), media={"kind": "video", "author": "Autor de Prueba", "license": "CC BY 4.0", "provider": "c", "source": "s", "path": None} if sc.media else None)
         set_timing(sc.id, tm)
         try:
             L = build(sc, ctx); check_layout(L, ctx, sc.id)

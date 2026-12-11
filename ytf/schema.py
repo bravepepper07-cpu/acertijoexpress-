@@ -7,7 +7,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 Role = Literal["hook", "intro", "instructions", "story", "clue", "challenge", "countdown",
                "reveal", "explanation", "score", "transition", "outro"]
 Layout = Literal["title", "statement", "evidence", "table", "countdown", "reveal",
-                 "code", "suspects", "outro", "media_reveal"]
+                 "code", "suspects", "outro", "media_reveal",
+                 "media_marco", "media_doble", "comparacion"]   # estilo de lista rapida (Diego, 2026-12-11)
 Sfx = Literal["whoosh", "pop", "tick", "ding", "sting", "type"]
 Music = Literal["tension", "light", "none", "keep"]
 
@@ -36,11 +37,14 @@ class Scene(BaseModel):
     pause_after: float = 0.5
     sfx: list[Sfx] = []
     music: Music = "keep"
-    transition: Literal["fade", "slide", "zoom", "cut"] = "fade"
+    transition: Literal["fade", "slide", "zoom", "cut", "blur"] = "fade"
     animation: Literal["slide_up", "pop", "typewriter", "stagger"] = "slide_up"
     chapter: Optional[str] = None            # crea un capitulo de YouTube en esta escena
     score_chip: Optional[str] = None         # p. ej. "Caso 2/5"
     media: Optional[str] = None              # consulta (en ingles) de foto/clip real con licencia libre
+    media2: Optional[str] = None             # segundo clip (media_doble / comparacion)
+    reaction: Optional[Literal["sorpresa", "risa", "ojos", "pensando"]] = None   # emoji de reaccion dibujado
+    stamp: Optional[Literal["falso", "cierto"]] = None                         # tacha roja o palomita verde
 
     @field_validator("countdown")
     @classmethod

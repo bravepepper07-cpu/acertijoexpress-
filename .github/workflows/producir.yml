@@ -107,6 +107,7 @@ jobs:
           YTF_MODELS: models
           GH_TOKEN: "${{ github.token }}"
           YTF_TTS_CACHE: tts_cache
+          PIXABAY_API_KEY: "${{ secrets.PIXABAY_API_KEY }}"
         run: bash scripts/producir_uno_por_uno.sh
       - name: Guardar la voz generada para la siguiente ejecucion
         if: always()

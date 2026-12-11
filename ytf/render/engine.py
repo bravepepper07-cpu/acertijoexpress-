@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, asdict
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from ..schema import VideoScript
 from .. import tts, audio
@@ -161,18 +161,19 @@ def _clock_badge(sec):
     w = int(D.text_w(f, "00:00") + 56)
     img = Image.new("RGBA", (w, 80), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, w - 1, 79), 18, fill=(235, 52, 70, 255), outline=(255, 255, 255, 255), width=5)
+    d.rounded_rectangle((0, 0, w - 1, 79), 18, fill=(255, 122, 0, 255), outline=(255, 255, 255, 255), width=5)
     d.text((w / 2, 40), txt, font=f, fill=BRAND["white"], anchor="mm")
     return img
 
 
 def _render_scene(args):
-    script_json, idx, timing, out_path, captions, media_meta = args
+    script_json, idx, timing, out_path, captions, media_meta = args[:6]
+    media2 = args[6] if len(args) > 6 else None
     script = VideoScript.model_validate_json(script_json)
     scene = script.scenes[idx]
     fam = FAMILIES[script.family]
     fr = frame_for(script.format)
-    ctx = Ctx(fam, fr, media=media_meta)
+    ctx = Ctx(fam, fr, media=media_meta, clock=bool(script.clock))
     set_timing(scene.id, timing)
     try:
         layers = build(scene, ctx)
@@ -183,7 +184,20 @@ def _render_scene(args):
     bg = D.background(fam, fr.W, fr.H, seed=sum(map(ord, script.id)) % 1000)
     BW, BH = bg.size
     dur = timing["dur"]
-    msrc = _MediaSource(media_meta, fr.W, fr.H, dur, 0.0 if scene.layout == "media_reveal" else 0.45) if media_meta else None
+    boxed = scene.layout in ("media_marco", "media_doble", "comparacion")
+    msrc = _MediaSource(media_meta, fr.W, fr.H, dur, 0.0 if scene.layout == "media_reveal" else 0.45) if (media_meta and not boxed) else None
+    # estilo lista rapida: clips dentro de marcos sobre un fondo de colores que se mueve
+    boxes = []
+    if boxed:
+        from .layouts import media_boxes
+        for (bx, by, bw, bh), meta in zip(media_boxes(scene.layout, fr), (media_meta, media2)):
+            if not meta or not meta.get("path"):
+                continue
+            fimg = D.framed(Image.new("RGB", (bw, bh)))
+            m = Image.new("L", (bw, bh), 0)
+            ImageDraw.Draw(m).rounded_rectangle((0, 0, bw - 1, bh - 1), 26, fill=255)
+            boxes.append((bx - 10, by - 10, _MediaSource(meta, bw, bh, dur, 0.0), fimg, m))
+    bg_kind = "mosaico" if scene.layout == "media_doble" else "ondas"
     nframes = int(round(dur * FPS))
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-s", f"{fr.W}x{fr.H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast",
@@ -197,7 +211,17 @@ def _render_scene(args):
         # camara digital: deriva lenta del fondo + leve respiracion
         ox = (BW - fr.W) / 2 + math.sin(gt * 0.12) * (BW - fr.W) * 0.45
         oy = (BH - fr.H) / 2 + math.cos(gt * 0.09) * (BH - fr.H) * 0.45
-        if msrc:
+        if boxed:
+            if scene.layout == "comparacion":
+                frame = Image.new("RGBA", (fr.W, fr.H), (255, 128, 0, 255))
+                ImageDraw.Draw(frame).rectangle((0, 0, fr.W // 2, fr.H), fill=(46, 190, 80, 255))
+            else:
+                frame = D.anim_bg(fr.W, fr.H, gt, bg_kind)
+            for (bx, by, src, fimg, m) in boxes:
+                fi = fimg.copy()
+                fi.paste(src.frame(t).convert("RGB"), (10, 10), m)
+                frame.alpha_composite(fi, (bx, by))
+        elif msrc:
             frame = msrc.frame(t)
         else:
             frame = bg.crop((int(ox), int(oy), int(ox) + fr.W, int(oy) + fr.H)).convert("RGBA")
@@ -241,7 +265,11 @@ def _render_scene(args):
             frame.alpha_composite(img, (int(x), int(y)))
         if script.clock and timing.get("total"):
             cb = _clock_badge(timing["total"] - gt)
-            frame.alpha_composite(cb, ((fr.W - cb.width) // 2, fr.safe[1] - 10))
+            frame.alpha_composite(cb, (fr.safe[2] - cb.width, fr.safe[1] - 10))
+        if scene.transition == "blur":
+            r = 16 * max(0.0, (0.3 - t) / 0.3, (t - (dur - 0.3)) / 0.3)
+            if r > 0.5:
+                frame = frame.filter(ImageFilter.GaussianBlur(r))
         # subtitulos (Shorts)
         if captions and fr.caption_box:
             for (c0, c1, txt) in captions:
@@ -258,6 +286,8 @@ def _render_scene(args):
     p.stdin.close()
     if msrc:
         msrc.close()
+    for b in boxes:
+        b[2].close()
     if p.wait() != 0:
         raise RuntimeError(f"ffmpeg fallo en escena {scene.id}")
     return {"scene": scene.id, "issues": ctx.issues, "frames": nframes}
@@ -279,7 +309,8 @@ def render(script: VideoScript, outdir: str, workers: int = 4, media: dict | Non
     jobs = []
     for i, tm in enumerate(timings):
         td = asdict(tm); td["total"] = total
-        jobs.append((sj, i, td, os.path.join(work, f"scene_{i:03d}.mp4"), caps, (media or {}).get(script.scenes[i].id)))
+        sid = script.scenes[i].id
+        jobs.append((sj, i, td, os.path.join(work, f"scene_{i:03d}.mp4"), caps, (media or {}).get(sid), (media or {}).get(sid + "#2")))
     with ProcessPoolExecutor(workers) as ex:
         results = list(ex.map(_render_scene, jobs))
     # concatenar

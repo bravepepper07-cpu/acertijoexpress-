@@ -87,6 +87,25 @@ def _pexels(query):
     return None
 
 
+def _pixabay(query):
+    """Clips de Pixabay (licencia de contenido de Pixabay: uso comercial gratis). Requiere PIXABAY_API_KEY."""
+    key = os.environ.get("PIXABAY_API_KEY")
+    if not key:
+        return None
+    r = requests.get("https://pixabay.com/api/videos/", headers=UA,
+                     params={"key": key, "q": query[:100], "per_page": 10, "safesearch": "true"}, timeout=30)
+    r.raise_for_status()
+    for v in r.json().get("hits", []):
+        if not (3 <= v.get("duration", 0) <= 60):
+            continue
+        vids = v.get("videos", {})
+        f = next((vids[k] for k in ("medium", "large", "small") if vids.get(k, {}).get("url") and (vids[k].get("width") or 0) >= 960), None)
+        if f:
+            return {"url": f["url"], "ext": "mp4", "kind": "video", "author": v.get("user", "Pixabay"),
+                    "license": "Licencia de contenido de Pixabay", "source": v.get("pageURL", "https://pixabay.com"), "provider": "Pixabay"}
+    return None
+
+
 def _commons(query, want_video=True):
     for ftype in (["video", "bitmap"] if want_video else ["bitmap"]):
         r = _get(COMMONS, params={
@@ -102,7 +121,7 @@ def _commons(query, want_video=True):
             if not OK_LICENSES.match(lic) or BAD_WORDS.search(title):
                 continue
             if ftype == "video":
-                if ii.get("mime") not in ("video/webm", "video/ogg") or (ii.get("width") or 0) < 1280 \
+                if ii.get("mime") not in ("video/webm", "video/ogg") or (ii.get("width") or 0) < 854 \
                         or (ii.get("size") or 0) > 150 * 1024 * 1024:
                     continue
                 dur = float(meta.get("Duration", {}).get("value", 0) or ii.get("duration", 0) or 0)
@@ -126,7 +145,7 @@ def fetch(query: str) -> dict | None:
         m = json.load(open(meta_path, encoding="utf-8"))
         return m if m.get("path") and os.path.exists(m["path"]) else None
     info = None
-    for src in (_pexels, _commons):
+    for src in (_pexels, _pixabay, _commons):
         try:
             info = src(query)
         except Exception as e:  # sin red o API caida: se sigue sin medio
@@ -163,6 +182,10 @@ def resolve(script) -> dict:
             m = fetch(s.media)
             if m:
                 out[s.id] = m
+        if getattr(s, "media2", None):
+            m = fetch(s.media2)
+            if m:
+                out[s.id + "#2"] = m
     return out
 
 
