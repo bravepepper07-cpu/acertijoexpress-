@@ -62,9 +62,9 @@ class Ctx:
 def media_boxes(layout, fr):
     """Cajas (x, y, w, h) donde el motor pone los clips en los layouts de lista rapida."""
     if layout == "media_marco":
-        return [(150, 400, 780, 640)] if fr.vertical else [(420, 190, 1080, 620)]
+        return [(70, 320, 940, 700)] if fr.vertical else [(420, 190, 1080, 620)]
     if layout == "media_doble":
-        return [(110, 450, 860, 400), (110, 880, 860, 400)] if fr.vertical else [(110, 300, 830, 620), (980, 300, 830, 620)]
+        return [(70, 330, 940, 420), (70, 790, 940, 420)] if fr.vertical else [(110, 300, 830, 620), (980, 300, 830, 620)]
     if layout == "comparacion":
         return [(70, 380, 410, 440), (530, 380, 410, 440)] if fr.vertical else [(170, 200, 620, 440), (1130, 200, 620, 440)]
     return []
@@ -335,6 +335,9 @@ def _extras(scene, ctx, L):
         rx, ry = sx1 - sz - 10, sy1 - sz - 10
         if scene.layout == "comparacion":   # entre las dos mitades
             rx, ry = _center_x(ctx.fr, sz), sy0 + 60
+        elif scene.layout in ("media_marco", "media_doble"):   # sobre la esquina del clip, sin tapar el texto
+            bx, by, bw, bh = media_boxes(scene.layout, ctx.fr)[0]
+            rx, ry = min(sx1 - sz, bx + bw - sz + 30), by - 40
         L.append(Layer(None, rx, ry, delay=0.5, anim="pop", name="reaction", collide=False,
                        dyn=lambda t, k=scene.reaction, sz=sz: D.emoji_face(k, sz, t).rotate(6 * math.sin(t * 4), resample=Image.BICUBIC)))
     return L
