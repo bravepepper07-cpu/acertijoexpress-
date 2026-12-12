@@ -72,8 +72,8 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
         return {"accion": "ninguna", "motivo": why}
     with db.conn() as c:
         rows = [dict(r) for r in c.execute(
-            "SELECT v.* FROM videos v LEFT JOIN publications p ON p.video_id=v.id "
-            "WHERE (p.id IS NULL OR p.youtube_id IS NULL) AND v.qc_status!='rechazado' ORDER BY v.created_at")]
+            "SELECT v.* FROM videos v "
+            "WHERE NOT EXISTS (SELECT 1 FROM publications p WHERE p.video_id=v.id AND p.youtube_id IS NOT NULL) AND v.qc_status!='rechazado' ORDER BY v.created_at")]
     # Diego (2026-12-09): reserva grande, pero solo 3 largos y 3 Shorts al dia (hora de CDMX)
     cupo = settings.get("subidas_por_dia", {"long": 3, "short": 3})
     tz = ZoneInfo(settings.get("timezone", "America/Mexico_City"))

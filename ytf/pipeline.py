@@ -77,7 +77,9 @@ def produce(script_path: str, outroot: str, db: DB, workers=4, keep_work=False) 
                   "VALUES(?,?,?,?,?,?,?,?,?,?)",
                   (script.id, script.id, script.format, rr["video"], report["tecnico"].get("duracion_s"), report["estado"],
                    json.dumps(report, ensure_ascii=False), meta["title"],
-                   next((v["path"] for v in (th or {}).get("variants", []) if v["variant"] == th.get("selected")), None), now()))
+                   next((v["path"] for v in (th or {}).get("variants", []) if v["variant"] == th.get("selected")), None),
+                   # al re-renderizar se conserva la fecha original: si no, el video pierde su turno en la fila
+                   (c.execute("SELECT created_at FROM videos WHERE id=?", (script.id,)).fetchone() or [now()])[0]))
         f_ = script.ficha
         sc = report.get("puntuacion", {})
         c.execute("INSERT OR REPLACE INTO fichas VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

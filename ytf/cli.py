@@ -71,8 +71,8 @@ def main(argv=None):
         import tempfile
         with db.conn() as c:
             rows = [dict(r) for r in c.execute(
-                "SELECT v.id, v.path, s.json FROM videos v LEFT JOIN publications p ON p.video_id=v.id "
-                "JOIN scripts s ON s.concept_id=v.id WHERE (p.id IS NULL OR p.youtube_id IS NULL) AND v.qc_status!='rechazado' AND v.review_status!='rechazado' "
+                "SELECT v.id, v.path, s.json FROM videos v "
+                "JOIN scripts s ON s.concept_id=v.id WHERE NOT EXISTS (SELECT 1 FROM publications p WHERE p.video_id=v.id AND p.youtube_id IS NOT NULL) AND v.qc_status!='rechazado' AND v.review_status!='rechazado' "
                 "AND s.version=(SELECT MAX(version) FROM scripts WHERE concept_id=v.id) ORDER BY v.created_at")]
         # solo los que se pueden subir hoy (3 largos + 3 Shorts): el resto se arma el dia que le toque
         tope = load_settings().get("subidas_por_dia", {"long": 3, "short": 3})
