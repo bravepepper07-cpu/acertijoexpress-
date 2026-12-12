@@ -27,7 +27,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("produce"); p.add_argument("script"); p.add_argument("--workers", type=int, default=os.cpu_count())
     p = sub.add_parser("produce-inbox"); p.add_argument("--limit", type=int, default=0)
-    sub.add_parser("rebuild-missing")
+    p = sub.add_parser("rebuild-missing"); p.add_argument("--solo-muestras", action="store_true")
     p = sub.add_parser("rehacer"); p.add_argument("ids", nargs="+")
     sub.add_parser("connect-youtube")
     sub.add_parser("upload-pending")
@@ -82,7 +82,7 @@ def main(argv=None):
         ml = os.path.join(ROOT, "muestras.txt")
         pedidas = set(open(ml).read().split()) if os.path.exists(ml) else set()
         elegidos = [r for r in rows if r["id"] in pedidas]
-        rows = [r for r in rows if r["id"] not in pedidas]
+        rows = [] if a.solo_muestras else [r for r in rows if r["id"] not in pedidas]
         for r in rows:
             fmt = json.loads(r["json"]).get("format", "long")
             if cuenta.get(fmt, 0) < tope.get(fmt, 3):

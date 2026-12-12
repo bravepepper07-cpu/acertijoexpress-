@@ -12,7 +12,7 @@ guardar() {
     cp $d/*.jpg $d/*.json $d/*.srt review/$id/ 2>/dev/null || true; done
   python -m ytf.vault lock
   python scripts/muestra.py || true
-  git add -A data content review rehacer.txt muestras 2>/dev/null; git add -A data content review
+  git add -A data content review; git add -A muestras 2>/dev/null || true
   git commit -qm "Produccion automatica: $1" || echo "sin cambios"
   # los archivos cifrados cambian de bytes en cada guardado: si otro trabajo guardo antes, gana lo nuestro
   for i in 1 2 3; do
@@ -25,7 +25,11 @@ guardar() {
 subir() {
   [ -f data/secrets/token.enc ] || return 0
   # se re-renderiza una sola vez por ejecucion (antes se repetia tras cada video y rehacia la fila entera)
-  [ -f /tmp/ytf_rebuild_hecho ] || { python -m ytf.cli rebuild-missing; touch /tmp/ytf_rebuild_hecho; [ -f muestras.txt ] && guardar "muestras"; }
+  if [ ! -f /tmp/ytf_rebuild_hecho ]; then
+    # primero las muestras pedidas (se guardan de inmediato), luego el resto de la fila del dia
+    if [ -f muestras.txt ]; then python -m ytf.cli rebuild-missing --solo-muestras; guardar "muestras"; fi
+    python -m ytf.cli rebuild-missing; touch /tmp/ytf_rebuild_hecho
+  fi
   python -m ytf.cli upload-pending || echo "fallo la subida (se reintenta despues)"
 }
 
