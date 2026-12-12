@@ -25,7 +25,7 @@ guardar() {
 subir() {
   [ -f data/secrets/token.enc ] || return 0
   # se re-renderiza una sola vez por ejecucion (antes se repetia tras cada video y rehacia la fila entera)
-  [ -f /tmp/ytf_rebuild_hecho ] || { python -m ytf.cli rebuild-missing; touch /tmp/ytf_rebuild_hecho; }
+  [ -f /tmp/ytf_rebuild_hecho ] || { python -m ytf.cli rebuild-missing; touch /tmp/ytf_rebuild_hecho; [ -f muestras.txt ] && guardar "muestras"; }
   python -m ytf.cli upload-pending || echo "fallo la subida (se reintenta despues)"
 }
 
