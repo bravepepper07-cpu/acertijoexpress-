@@ -143,14 +143,21 @@ def fetch(query: str) -> dict | None:
     meta_path = os.path.join(_cache_dir(), key + ".json")
     if os.path.exists(meta_path):
         m = json.load(open(meta_path, encoding="utf-8"))
-        return m if m.get("path") and os.path.exists(m["path"]) else None
+        if m.get("path") and os.path.exists(m["path"]):
+            return m
+        # un fallo anterior no se da por definitivo: se vuelve a buscar (quiza con otra fuente o consulta)
     info = None
-    for src in (_pexels, _pixabay, _commons):
-        try:
-            info = src(query)
-        except Exception as e:  # sin red o API caida: se sigue sin medio
-            print(f"[media] {src.__name__} fallo para '{query}': {e}")
-            info = None
+    words = query.split()
+    variants = [query] + ([" ".join(words[:2])] if len(words) > 2 else [])
+    for q in variants:   # consulta completa y, si nada aparece, una mas corta (Commons falla con frases largas)
+        for src in (_pexels, _pixabay, _commons):
+            try:
+                info = src(q)
+            except Exception as e:  # sin red o API caida: se sigue sin medio
+                print(f"[media] {src.__name__} fallo para '{q}': {e}")
+                info = None
+            if info:
+                break
         if info:
             break
     if not info:

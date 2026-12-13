@@ -66,7 +66,7 @@ def evaluate(script: VideoScript, tech: dict, render_report: dict, facts: list, 
     missing_media = sum(1 for s in scenes if s.media) - len(render_report.get("media_ok", [])) if "media_ok" in render_report else 0
     v = 10 - 3 * lay - 1 * max(0, missing_media)
     provisional.append("calidad_visual")
-    notes["calidad_visual"] = f"{lay} problemas de diseno"
+    notes["calidad_visual"] = f"{lay} problemas de diseno, {max(0, missing_media)} medios faltantes"
 
     # 5. Calidad sonora (10): sonoridad y silencios
     lufs = tech.get("sonoridad_lufs")

@@ -52,6 +52,11 @@ def main(argv=None):
             os.makedirs(os.path.join(ROOT, "content", dest), exist_ok=True)
             shutil.move(f, os.path.join(ROOT, "content", dest, os.path.basename(f)))
             print(os.path.basename(f), "->", rep["estado"])
+            # solo numeros (sin texto del guion): para saber por que baja el puntaje real
+            sc = rep.get("puntuacion") or {}
+            if sc.get("puntos"):
+                print("   puntos:", json.dumps(sc["puntos"]))
+                print("   notas:", json.dumps({k: sc.get("notas", {}).get(k) for k in ("entretenimiento", "calidad_visual", "calidad_sonora", "gancho_retencion")}, ensure_ascii=False)[:400])
             # el registro es publico: solo el tipo de bloqueo y la escena, nunca el texto del guion
             for b in rep.get("bloqueos", []):
                 print("   bloqueo:", ":".join(b.split(":")[:2])[:60])
