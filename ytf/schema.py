@@ -85,6 +85,7 @@ class ThumbSpec(BaseModel):
     subline: Optional[str] = None
     prop: Optional[str] = None
     badge: Optional[str] = None
+    media: Optional[str] = None   # escena (id) cuyo clip sirve de foto de fondo
 
 
 Pillar = Literal["acertijos_logica", "datos_curiosos", "retos_visuales", "cultura_general",

@@ -53,7 +53,7 @@ def produce(script_path: str, outroot: str, db: DB, workers=4, keep_work=False) 
     costs.record(db, "narracion", "kokoro_local", 0.0, script.id)
     costs.record(db, "renderizado", "render_local", 0.0, script.id)
     try:
-        th = thumbnails.make_thumbnails(script, out)
+        th = thumbnails.make_thumbnails(script, out, resolved)
     except Exception as e:   # una miniatura fallida no debe tirar el render ya hecho
         th = None
         rr["layout_issues"].append(f"miniatura: {e}")

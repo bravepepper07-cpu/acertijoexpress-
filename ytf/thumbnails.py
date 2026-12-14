@@ -86,6 +86,47 @@ def variant_c(script, fam):
                  "headline_px": t.height}
 
 
+def _frame(path):
+    """Un fotograma (o la foto) del clip, como imagen RGB."""
+    import subprocess, tempfile
+    if path.lower().endswith((".jpg", ".jpeg", ".png")):
+        return Image.open(path).convert("RGB")
+    tmp = tempfile.mktemp(suffix=".jpg")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1.5", "-i", path, "-frames:v", "1", tmp], check=True)
+    return Image.open(tmp).convert("RGB")
+
+
+def variant_d(script, fam, resolved):
+    """Foto real del tema a pantalla completa + titular enorme + emoji (estilo de listas de datos)."""
+    spec = script.thumbnail
+    want = [spec.media] if spec.media else []
+    want += [s.id for s in script.scenes if getattr(s, "reaction", None) == "sorpresa"] + [s.id for s in script.scenes]
+    sid = next((k for k in want if k in resolved and resolved[k].get("path")), None)
+    if not sid:
+        return None
+    ph = _frame(resolved[sid]["path"])
+    sc = max(W / ph.width, H / ph.height)
+    ph = ph.resize((int(ph.width * sc) + 1, int(ph.height * sc) + 1), Image.LANCZOS)
+    x0, y0 = (ph.width - W) // 2, (ph.height - H) // 2
+    img = ph.crop((x0, y0, x0 + W, y0 + H)).convert("RGBA")
+    shade = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shade)
+    for x in range(W):   # oscurece la izquierda para que el texto se lea
+        a = int(200 * max(0.0, 1 - x / (W * 0.75)))
+        sd.line([(x, 0), (x, H)], fill=(0, 0, 0, a))
+    img.alpha_composite(shade)
+    ImageDraw.Draw(img).rectangle((0, 0, W - 1, H - 1), outline=BRAND["yellow"], width=14)
+    t, pos = _headline(img, spec.headline.upper(), (50, 60, 820, 420), BRAND["yellow"], stroke=12, start=230, minimum=90)
+    sub = spec.subline or ""
+    if sub:
+        s2 = D.text_layer(sub.upper(), FONTS["black"], 760, 150, 110, 60, BRAND["white"], stroke=10, stroke_color=BRAND["ink"])
+        img.alpha_composite(s2, (50, 450))
+    face = D.emoji_face("sorpresa", 260, 0.0)
+    img.alpha_composite(face, (W - 300, H - 300))
+    return img, {"headline_color": BRAND["yellow"], "bg_sample": (20, 20, 20), "words": len(spec.headline.split()),
+                 "headline_px": t.height}
+
+
 def score(img, meta, script):
     """Criterios internos (0-10 cada uno)."""
     small = img.convert("RGB").resize((320, 180), Image.LANCZOS)   # tamano aproximado en movil
@@ -107,7 +148,7 @@ def score(img, meta, script):
             "texto_breve": texto, "composicion": round(comp, 1), "correspondencia": corr, "total_interno": total}
 
 
-def make_thumbnails(script: VideoScript, outdir: str) -> dict:
+def make_thumbnails(script: VideoScript, outdir: str, resolved: dict | None = None) -> dict:
     if script.format != "long" or not script.thumbnail:
         return {"note": "Los Shorts no admiten miniatura personalizada por la API; YouTube usa un fotograma elegido en la app."}
     fam = FAMILIES[script.family]
@@ -119,7 +160,19 @@ def make_thumbnails(script: VideoScript, outdir: str) -> dict:
         if os.path.getsize(path) > 2 * 1024 * 1024:
             img.convert("RGB").save(path, "JPEG", quality=80)
         res.append({"variant": name, "path": path, "scores": score(img, meta, script)})
-    best = max(res, key=lambda r: r["scores"]["total_interno"])
+    foto = None
+    if resolved and script.family == "fiesta":
+        try:
+            foto = variant_d(script, fam, resolved)
+        except Exception as e:   # sin clip usable: se quedan las tres de siempre
+            print("[miniatura] foto no disponible:", type(e).__name__)
+    if foto:
+        img, meta = foto
+        path = os.path.join(outdir, "thumb_D_foto.jpg")
+        img.convert("RGB").save(path, "JPEG", quality=90)
+        res.append({"variant": "D_foto", "path": path, "scores": score(img, meta, script)})
+    # en el estilo de listas con clips, la foto real del tema va primero (Diego pidio videos mas atractivos)
+    best = next((r for r in res if r["variant"] == "D_foto"), None) or max(res, key=lambda r: r["scores"]["total_interno"])
     out = {"variants": res, "selected": best["variant"],
            "aviso": "Seleccion por criterios internos; no es una prediccion de CTR. Puedes elegir otra manualmente."}
     with open(os.path.join(outdir, "thumbnails.json"), "w", encoding="utf-8") as f:
