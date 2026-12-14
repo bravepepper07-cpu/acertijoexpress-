@@ -108,12 +108,18 @@ def _pixabay(query):
 
 def _commons(query, want_video=True):
     for ftype in (["video", "bitmap"] if want_video else ["bitmap"]):
-        r = _get(COMMONS, params={
+        _params = {
             "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 25,
             "gsrsearch": f"filetype:{ftype} {query}", "prop": "imageinfo",
-            "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1920})
+            "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1920}
+        r = _get(COMMONS, params=_params)
         js = r.json()
-        if "error" in js:   # p. ej. limite de peticiones de Wikimedia: que se vea en el registro
+        for intento in range(3):   # Commons a veces responde "too busy": se espera y se reintenta
+            if js.get("error", {}).get("code") not in ("cirrussearch-too-busy-error", "ratelimited", "maxlag"):
+                break
+            time.sleep(min(15 * 2 ** intento, 120))
+            js = _get(COMMONS, params=_params).json()
+        if "error" in js:   # que se vea en el registro
             raise RuntimeError(f"Commons respondio error {js['error'].get('code')}")
         pages = sorted(js.get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
         for p in pages:
@@ -208,7 +214,9 @@ class SinClips(RuntimeError):
 
 def exigir(script, resolved):
     pedidos = [s.id for s in script.scenes if getattr(s, "media", None)]
-    if len(pedidos) >= 4 and sum(1 for i in pedidos if i in resolved) < len(pedidos) / 2:
+    # cada clip faltante baja la calidad visual: si faltan muchos, mejor esperar a otra ejecucion
+    faltan = len(pedidos) - sum(1 for i in pedidos if i in resolved)
+    if pedidos and faltan > max(1, len(pedidos) // 10):
         raise SinClips(f"solo {sum(1 for i in pedidos if i in resolved)} de {len(pedidos)} clips")
 
 
