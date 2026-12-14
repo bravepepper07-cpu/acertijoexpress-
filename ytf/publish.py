@@ -132,6 +132,21 @@ def titulos_en_canal(yt) -> dict:
     return _CANAL
 
 
+
+def limpiar_descripcion(texto, max_bytes=4800):
+    """YouTube rechaza descripciones con < o > o de mas de 5000 bytes (no caracteres)."""
+    t = (texto or "").replace("<", "").replace(">", "").replace("\r", "")
+    b = t.encode("utf-8")
+    if len(b) > max_bytes:
+        t = b[:max_bytes].decode("utf-8", "ignore")
+        t = t[:t.rfind("\n")] if "\n" in t[-400:] else t
+    return t.strip()
+
+
+def limpiar_titulo(texto):
+    return (texto or "").replace("<", "").replace(">", "").strip()[:100]
+
+
 def upload(db: DB, yt, root: str, video_id: str, video_path: str, meta: dict, thumb_path: str | None,
            publish_at: str | None, made_for_kids: bool, synthetic: bool, privacy="private", max_retries=5,
            sleep=time.sleep) -> dict:
@@ -159,7 +174,7 @@ def upload(db: DB, yt, root: str, video_id: str, video_path: str, meta: dict, th
     if publish_at:
         status["privacyStatus"] = "private"   # publishAt exige privado; YouTube lo hace publico a la hora
         status["publishAt"] = publish_at
-    body = {"snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"],
+    body = {"snippet": {"title": limpiar_titulo(meta["title"]), "description": limpiar_descripcion(meta["description"]), "tags": meta["tags"],
                         "categoryId": meta["category_id"], "defaultLanguage": meta["default_language"],
                         "defaultAudioLanguage": meta["default_audio_language"]},
             "status": status}
