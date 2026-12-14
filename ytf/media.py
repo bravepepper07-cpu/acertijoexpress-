@@ -214,9 +214,9 @@ class SinClips(RuntimeError):
 
 def exigir(script, resolved):
     pedidos = [s.id for s in script.scenes if getattr(s, "media", None)]
-    # cada clip faltante baja la calidad visual: si faltan muchos, mejor esperar a otra ejecucion
+    # los clips faltantes bajan la calidad visual: si falta mas del 30%, mejor esperar a otra ejecucion
     faltan = len(pedidos) - sum(1 for i in pedidos if i in resolved)
-    if pedidos and faltan > max(1, len(pedidos) // 10):
+    if pedidos and faltan > max(1, int(len(pedidos) * 0.3)):
         raise SinClips(f"solo {sum(1 for i in pedidos if i in resolved)} de {len(pedidos)} clips")
 
 

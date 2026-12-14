@@ -64,7 +64,9 @@ def evaluate(script: VideoScript, tech: dict, render_report: dict, facts: list, 
     # 4. Calidad visual (10, provisional): errores de diseno detectados y medios faltantes
     lay = len(render_report.get("layout_issues", []))
     missing_media = sum(1 for s in scenes if s.media) - len(render_report.get("media_ok", [])) if "media_ok" in render_report else 0
-    v = 10 - 3 * lay - 1 * max(0, missing_media)
+    pedidos_media = sum(1 for s in scenes if s.media)
+    # proporcional: en un largo con 30 clips, 3 faltantes no deben valer lo mismo que en un Short con 3
+    v = 10 - 3 * lay - (min(max(0, missing_media), 10 * max(0, missing_media) / pedidos_media) if pedidos_media else 0)
     provisional.append("calidad_visual")
     notes["calidad_visual"] = f"{lay} problemas de diseno, {max(0, missing_media)} medios faltantes"
 
