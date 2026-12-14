@@ -112,7 +112,10 @@ def _commons(query, want_video=True):
             "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 25,
             "gsrsearch": f"filetype:{ftype} {query}", "prop": "imageinfo",
             "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1920})
-        pages = sorted(r.json().get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+        js = r.json()
+        if "error" in js:   # p. ej. limite de peticiones de Wikimedia: que se vea en el registro
+            raise RuntimeError(f"Commons respondio error {js['error'].get('code')}")
+        pages = sorted(js.get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
         for p in pages:
             title = p.get("title", "")
             ii = (p.get("imageinfo") or [{}])[0]
@@ -193,7 +196,20 @@ def resolve(script) -> dict:
             m = fetch(s.media2)
             if m:
                 out[s.id + "#2"] = m
+    pedidos = sum(1 for s in script.scenes if getattr(s, "media", None))
+    ok = sum(1 for s in script.scenes if getattr(s, "media", None) and s.id in out)
+    print(f"[media] clips encontrados: {ok} de {pedidos}")
     return out
+
+
+class SinClips(RuntimeError):
+    """La fuente de clips no respondio: el video se deja para otra ejecucion en vez de rechazarlo."""
+
+
+def exigir(script, resolved):
+    pedidos = [s.id for s in script.scenes if getattr(s, "media", None)]
+    if len(pedidos) >= 4 and sum(1 for i in pedidos if i in resolved) < len(pedidos) / 2:
+        raise SinClips(f"solo {sum(1 for i in pedidos if i in resolved)} de {len(pedidos)} clips")
 
 
 def credits(resolved: dict) -> str:

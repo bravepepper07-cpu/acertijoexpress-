@@ -39,6 +39,7 @@ subir; python scripts/review_issues.py; guardar "pendientes"
 while ls content/inbox/*.json >/dev/null 2>&1; do
   if [ $(( $(date +%s) - INICIO )) -gt $LIMITE ]; then echo "tiempo agotado; sigue en la proxima ejecucion"; break; fi
   python -m ytf.cli produce-inbox --limit 1
+  if [ $? -eq 3 ]; then echo "la fuente de clips no responde: se reintenta en la proxima ejecucion"; break; fi
   subir
   python scripts/review_issues.py
   guardar "un video"

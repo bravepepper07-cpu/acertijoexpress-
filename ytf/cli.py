@@ -17,6 +17,7 @@ import sys
 
 from .db import DB
 from .pipeline import ROOT, produce, load_settings
+from .media import SinClips
 
 DB_PATH = os.environ.get("YTF_DB", os.path.join(ROOT, "data", "ytf.sqlite"))
 OUT = os.environ.get("YTF_OUT", os.path.join(ROOT, "output"))
@@ -44,6 +45,9 @@ def main(argv=None):
         for f in files[:a.limit] if a.limit else files:
             try:
                 rep = produce(f, OUT, db)
+            except SinClips as e:
+                print(os.path.basename(f), "-> se queda en la fila (sin clips:", str(e) + ")")
+                sys.exit(3)
             except Exception as e:   # un guion roto no detiene a los demas ni se reintenta cada noche
                 import traceback; traceback.print_exc()
                 db.log("produce", f"{os.path.basename(f)} fallo: {e}", "error")
@@ -103,7 +107,11 @@ def main(argv=None):
                     continue
             with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
                 f.write(r["json"])
-            rep = produce(f.name, OUT, db)
+            try:
+                rep = produce(f.name, OUT, db)
+            except SinClips as e:
+                print(r["id"], "no se re-renderizo (sin clips:", str(e) + ")")
+                break
             print(r["id"], "re-renderizado ->", rep["estado"])
     elif a.cmd == "connect-youtube":
         from .publish import device_flow, save_token

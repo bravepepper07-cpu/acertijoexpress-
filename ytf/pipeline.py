@@ -41,6 +41,7 @@ def produce(script_path: str, outroot: str, db: DB, workers=4, keep_work=False) 
     costs.guard(db, 0.0, settings["budget"])
     from . import media as media_mod
     resolved = media_mod.resolve(script)
+    media_mod.exigir(script, resolved)   # sin clips no se rechaza: se reintenta despues
     if settings.get("force_voice"):
         script.voice = settings["force_voice"]
         script.voice_speed = settings.get("force_voice_speed", script.voice_speed)
