@@ -90,7 +90,14 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
             except Exception:
                 pass
     res = []
-    diag = {"pendientes": len(rows), "sin_archivo": 0, "cupo_lleno": 0, "usados_hoy": dict(usados)}
+    diag = {"pendientes": len(rows), "sin_archivo": 0, "cupo_lleno": 0, "en_espera": 0, "usados_hoy": dict(usados)}
+    espera = set(settings.get("shorts_en_espera_pilares") or [])
+    if espera:
+        with db.conn() as c:
+            pil = {r[0]: r[1] for r in c.execute("SELECT video_id, pillar FROM fichas")}
+        quedan = [v for v in rows if not (v["format"] == "short" and pil.get(v["id"]) in espera)]
+        diag["en_espera"] = len(rows) - len(quedan)
+        rows = quedan
     for v in rows:
         if not v["path"] or not os.path.exists(v["path"]):
             diag["sin_archivo"] += 1

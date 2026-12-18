@@ -92,8 +92,12 @@ def main(argv=None):
         pedidas = set(open(ml).read().split()) if os.path.exists(ml) else set()
         elegidos = [r for r in rows if r["id"] in pedidas]
         rows = [] if a.solo_muestras else [r for r in rows if r["id"] not in pedidas]
+        espera = set(load_settings().get("shorts_en_espera_pilares") or [])
         for r in rows:
-            fmt = json.loads(r["json"]).get("format", "long")
+            sj = json.loads(r["json"])
+            fmt = sj.get("format", "long")
+            if fmt == "short" and (sj.get("ficha") or {}).get("pillar") in espera:
+                continue   # Shorts en espera (settings): no se re-renderizan
             if cuenta.get(fmt, 0) < tope.get(fmt, 3):
                 cuenta[fmt] = cuenta.get(fmt, 0) + 1
                 elegidos.append(r)

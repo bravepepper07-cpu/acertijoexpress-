@@ -127,3 +127,14 @@ def test_token_encryption_roundtrip(tmp_path):
     assert publish.load_token(p, "clave larga")["refresh_token"] == "abc"
     with pytest.raises(Exception):
         publish.load_token(p, "otra clave")
+
+
+def test_shorts_en_espera_no_se_suben(env):
+    db, out, root = env
+    with db.conn() as c:
+        c.execute("INSERT INTO fichas(video_id, pillar) VALUES(?,?)", ("v1", "datos_curiosos"))
+    yt = FakeYT()
+    r = scheduler.upload_pending(db, dict(SETTINGS, shorts_en_espera_pilares=["datos_curiosos"]), out, yt)
+    assert r["subidos"] == [] and r["diagnostico"]["en_espera"] == 1 and not yt.inserts
+    r = scheduler.upload_pending(db, SETTINGS, out, yt)
+    assert r["subidos"][0]["status"] == "subido"
