@@ -1,0 +1,17 @@
+# Muestra en el registro las vistas de los videos publicos (solo se corre a mano).
+name: Vistas
+on: { workflow_dispatch: }
+permissions: { contents: read }
+jobs:
+  vistas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -q -r requirements.txt
+      - env: { YTF_MASTER_KEY: "${{ secrets.YTF_MASTER_KEY }}" }
+        run: |
+          python -m ytf.vault unlock
+          python scripts/vistas.py
