@@ -23,6 +23,32 @@ DB_PATH = os.environ.get("YTF_DB", os.path.join(ROOT, "data", "ytf.sqlite"))
 OUT = os.environ.get("YTF_OUT", os.path.join(ROOT, "output"))
 
 
+REINTENTOS_VOZ = 2
+
+
+def _reintentar_voz(f, rep):
+    """La voz sintetica a veces dice mal unas frases (frases dudosas) y eso baja calidad_sonora hasta 0.
+    Al reintentar, las frases se vuelven a generar y casi siempre pasa (2026-12-19: 99, 100, 101, 119).
+    Si el guion solo se rechazo por eso, se deja en la fila hasta REINTENTOS_VOZ veces."""
+    if rep.get("estado") != "rechazado":
+        return False
+    sc = rep.get("puntuacion") or {}
+    pts = sc.get("puntos") or {}
+    if "calidad_sonora" not in pts or sc.get("total") is None:
+        return False
+    if sc["total"] + (10 - pts["calidad_sonora"]) < 85:
+        return False
+    reg = os.path.join(ROOT, "data", "reintentos_voz.json")
+    n = json.load(open(reg)) if os.path.exists(reg) else {}
+    k = os.path.basename(f)
+    if n.get(k, 0) >= REINTENTOS_VOZ:
+        return False
+    n[k] = n.get(k, 0) + 1
+    os.makedirs(os.path.dirname(reg), exist_ok=True)
+    json.dump(n, open(reg, "w"), indent=1)
+    return True
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser("ytf")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -52,6 +78,9 @@ def main(argv=None):
                 import traceback; traceback.print_exc()
                 db.log("produce", f"{os.path.basename(f)} fallo: {e}", "error")
                 rep = {"estado": "rechazado"}
+            if _reintentar_voz(f, rep):
+                print(os.path.basename(f), "-> rechazado solo por la voz: se queda en la fila para otro intento")
+                continue
             dest = "approved" if rep["estado"] != "rechazado" else "rejected"
             os.makedirs(os.path.join(ROOT, "content", dest), exist_ok=True)
             shutil.move(f, os.path.join(ROOT, "content", dest, os.path.basename(f)))
