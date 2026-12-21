@@ -138,3 +138,11 @@ def test_shorts_en_espera_no_se_suben(env):
     assert r["subidos"] == [] and r["diagnostico"]["en_espera"] == 1 and not yt.inserts
     r = scheduler.upload_pending(db, SETTINGS, out, yt)
     assert r["subidos"][0]["status"] == "subido"
+
+
+def test_titulo_ya_en_canal_no_gasta_cupo(env, monkeypatch):
+    db, out, root = env
+    monkeypatch.setattr(publish, "titulos_en_canal", lambda yt: {"t": "VIEJO123"})
+    r = scheduler.upload_pending(db, SETTINGS, out, FakeYT())
+    assert r["subidos"][0]["status"] == "ya_en_canal"
+    assert scheduler.usados_hoy(db, SETTINGS) == {"long": 0, "short": 0}

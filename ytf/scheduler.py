@@ -64,18 +64,8 @@ def _meta(video_id, outroot):
     return json.load(open(os.path.join(outroot, video_id, "metadata.json"), encoding="utf-8"))
 
 
-def upload_pending(db: DB, settings, outroot, yt, now=None):
-    """Sube los videos producidos que aun no estan en YouTube."""
-    from .publish import upload
-    why = _guard(db, settings)
-    if why:
-        return {"accion": "ninguna", "motivo": why}
-    with db.conn() as c:
-        rows = [dict(r) for r in c.execute(
-            "SELECT v.* FROM videos v "
-            "WHERE NOT EXISTS (SELECT 1 FROM publications p WHERE p.video_id=v.id AND p.youtube_id IS NOT NULL) AND v.qc_status!='rechazado' ORDER BY v.created_at")]
-    # Diego (2026-12-09): reserva grande, pero solo 3 largos y 3 Shorts al dia (hora de CDMX)
-    cupo = settings.get("subidas_por_dia", {"long": 3, "short": 3})
+def usados_hoy(db: DB, settings, now=None) -> dict:
+    """Subidas nuevas de hoy (hora de CDMX) por formato. Solo cuentan las que se subieron de verdad."""
     tz = ZoneInfo(settings.get("timezone", "America/Mexico_City"))
     hoy = (now or datetime.now(tz)).astimezone(tz).date().isoformat()
     usados = {"long": 0, "short": 0}
@@ -89,6 +79,22 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
                     usados[f] = usados.get(f, 0) + 1
             except Exception:
                 pass
+    return usados
+
+
+def upload_pending(db: DB, settings, outroot, yt, now=None):
+    """Sube los videos producidos que aun no estan en YouTube."""
+    from .publish import upload
+    why = _guard(db, settings)
+    if why:
+        return {"accion": "ninguna", "motivo": why}
+    with db.conn() as c:
+        rows = [dict(r) for r in c.execute(
+            "SELECT v.* FROM videos v "
+            "WHERE NOT EXISTS (SELECT 1 FROM publications p WHERE p.video_id=v.id AND p.youtube_id IS NOT NULL) AND v.qc_status!='rechazado' ORDER BY v.created_at")]
+    # Diego (2026-12-09): reserva grande, pero solo 3 largos y 3 Shorts al dia (hora de CDMX)
+    cupo = settings.get("subidas_por_dia", {"long": 3, "short": 3})
+    usados = usados_hoy(db, settings, now)
     res = []
     diag = {"pendientes": len(rows), "sin_archivo": 0, "cupo_lleno": 0, "en_espera": 0, "usados_hoy": dict(usados)}
     espera = set(settings.get("shorts_en_espera_pilares") or [])
@@ -118,7 +124,7 @@ def upload_pending(db: DB, settings, outroot, yt, now=None):
             else:
                 raise
         r["video"] = v["id"]
-        if r.get("status") in ("subido", "ya_en_canal"):
+        if r.get("status") == "subido":   # "ya_en_canal" no es una subida nueva: no gasta cupo
             usados[v["format"]] = usados.get(v["format"], 0) + 1
         if r.get("status") == "limite":
             res.append(r)

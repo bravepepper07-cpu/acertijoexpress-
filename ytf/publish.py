@@ -166,7 +166,7 @@ def upload(db: DB, yt, root: str, video_id: str, video_path: str, meta: dict, th
     if ya:
         with db.conn() as c:
             c.execute("UPDATE publications SET youtube_id=?,status=?,updated_at=? WHERE idempotency_key=?",
-                      (ya, "subido", now(), key))
+                      (ya, "ya_en_canal", now(), key))
         db.log("publish", f"{video_id} ya estaba en el canal como {ya}: no se sube otra vez")
         return {"status": "ya_en_canal", "youtube_id": ya}
     status = {"privacyStatus": privacy, "selfDeclaredMadeForKids": made_for_kids,

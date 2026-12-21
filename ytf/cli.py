@@ -114,7 +114,9 @@ def main(argv=None):
                 "AND s.version=(SELECT MAX(version) FROM scripts WHERE concept_id=v.id) ORDER BY v.created_at")]
         # solo los que se pueden subir hoy (3 largos + 3 Shorts): el resto se arma el dia que le toque
         tope = load_settings().get("subidas_por_dia", {"long": 3, "short": 3})
-        cuenta = {}
+        # lo que ya se subio hoy no se vuelve a armar: si el cupo esta lleno, no se re-renderiza nada
+        from .scheduler import usados_hoy
+        cuenta = dict(usados_hoy(db, load_settings()))
         elegidos = []
         # las muestras pedidas para revisar (muestras.txt) se arman primero y no cuentan para el tope
         ml = os.path.join(ROOT, "muestras.txt")
